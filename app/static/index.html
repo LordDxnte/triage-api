@@ -18,32 +18,30 @@
 
     <header class="topbar">
       <h1>triage-api</h1>
-      <button id="open-key" class="quiet" type="button">API key</button>
-      <button id="open-compose" class="primary" type="button">Send test event</button>
+      <button id="open-compose" type="button">Try a message</button>
+      <button id="open-key" type="button">API key</button>
     </header>
 
     <p id="problem" class="problem" role="alert" hidden></p>
 
-    <main>
-      <section id="tiles" class="tiles" aria-label="Filter by priority or failure"></section>
-
-      <div class="workspace">
-        <section class="panel" aria-label="Events">
-          <div class="filters">
-            <label>Status <select id="filter-status"></select></label>
-            <label>Priority <select id="filter-priority"></select></label>
-            <label>Category <select id="filter-category"></select></label>
+    <main class="workspace">
+      <section aria-label="Messages">
+        <div class="controls">
+          <div class="views">
+            <button id="view-inbox" type="button">Inbox</button>
+            <button id="view-done" type="button">Done</button>
           </div>
-          <div id="list" class="list"></div>
-          <nav id="pager" class="pager" aria-label="Pages" hidden>
-            <button id="previous" class="quiet" type="button">Previous</button>
-            <span id="page-label"></span>
-            <button id="next" class="quiet" type="button">Next</button>
-          </nav>
-        </section>
+          <label>Show <select id="category"></select></label>
+        </div>
+        <div id="list"></div>
+        <nav id="pager" class="pager" aria-label="Pages" hidden>
+          <button id="previous" type="button">Newer</button>
+          <span id="page-label"></span>
+          <button id="next" type="button">Older</button>
+        </nav>
+      </section>
 
-        <section id="detail" class="panel detail" aria-label="Selected event"></section>
-      </div>
+      <article id="detail" class="detail" aria-label="Selected message"></article>
     </main>
 
     <dialog id="key-dialog" aria-labelledby="key-title">
@@ -58,19 +56,19 @@
 
     <dialog id="compose-dialog" aria-labelledby="compose-title">
       <form id="compose-form">
-        <h2 id="compose-title">Send a test event</h2>
+        <h2 id="compose-title">Try a message</h2>
         <div class="presets">
           <span class="muted">Fill in an example:</span>
-          <button class="quiet" type="button" data-preset="outage">Outage</button>
-          <button class="quiet" type="button" data-preset="refund">Refund</button>
-          <button class="quiet" type="button" data-preset="question">Question</button>
+          <button type="button" data-preset="outage">Outage</button>
+          <button type="button" data-preset="refund">Refund</button>
+          <button type="button" data-preset="question">Question</button>
         </div>
         <label>From <input name="sender" maxlength="320" required></label>
         <label>Subject <input name="subject" maxlength="500" required></label>
         <label>Message <textarea name="body" rows="5" maxlength="50000" required></textarea></label>
         <p id="compose-error" class="form-error" role="alert"></p>
         <div class="actions">
-          <button id="compose-cancel" class="quiet" type="button">Cancel</button>
+          <button id="compose-cancel" type="button">Cancel</button>
           <button id="compose-send" class="primary" type="submit">Send</button>
         </div>
       </form>

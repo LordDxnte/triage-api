@@ -95,6 +95,7 @@ class EventSummary(BaseModel):
     status: EventStatus
     priority: Priority | None
     category: Category | None
+    summary: str | None
     created_at: datetime
     updated_at: datetime
 

@@ -29,8 +29,11 @@ export function createApi(getKey) {
 
   return {
     listEvents(params) {
-      const filled = Object.entries(params).filter(([, value]) => value !== "");
-      return request(`v1/events?${new URLSearchParams(filled)}`);
+      const query = new URLSearchParams();
+      for (const [name, value] of Object.entries(params)) {
+        if (value !== "") for (const one of [value].flat()) query.append(name, one);
+      }
+      return request(`v1/events?${query}`);
     },
     getEvent: (id) => request(`v1/events/${id}`),
     getStats: () => request("v1/stats"),

@@ -150,6 +150,7 @@ async def test_ingest_validates_input(client: AsyncClient, override: dict) -> No
         ({"category": "billing"}, ["refund"]),
         ({"status": "triaged", "priority": "medium"}, ["export"]),
         ({"status": "failed"}, []),
+        ({"status": ["failed", "triaged"], "priority": "high"}, ["refund"]),
         ({"priority": "low", "category": "bug"}, []),
     ],
 )

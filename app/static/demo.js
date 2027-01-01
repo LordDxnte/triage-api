@@ -63,17 +63,17 @@ export async function createDemoApi() {
     Object.fromEntries(names.map((n) => [n, events.filter((e) => pick(e) === n).length]));
 
   return {
-    async listEvents({ status, priority, category, limit, offset }) {
+    async listEvents({ status, category, limit, offset }) {
       const matches = events.filter(
         (event) =>
-          (!status || event.status === status) &&
-          (!priority || event.triage?.priority === priority) &&
+          status.includes(event.status) &&
           (!category || event.triage?.category === category),
       );
       const items = matches.slice(offset, offset + limit).map((event) => ({
         ...event,
         priority: event.triage?.priority ?? null,
         category: event.triage?.category ?? null,
+        summary: event.triage?.summary ?? null,
       }));
       return { items, total: matches.length, limit, offset };
     },
@@ -82,12 +82,6 @@ export async function createDemoApi() {
     },
     async getStats() {
       return {
-        total: events.length,
-        by_status: count(
-          ["queued", "processing", "triaged", "failed", "resolved", "archived"],
-          (event) => event.status,
-        ),
-        by_priority: count(["low", "medium", "high", "urgent"], (event) => event.triage?.priority),
         by_category: count(
           ["support", "billing", "sales", "bug", "security", "spam", "other"],
           (event) => event.triage?.category,

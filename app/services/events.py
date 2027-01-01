@@ -1,5 +1,5 @@
 import uuid
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from enum import StrEnum
 
 from sqlalchemy import func, select
@@ -37,7 +37,7 @@ async def get(session: AsyncSession, event_id: uuid.UUID) -> Event | None:
 async def list_page(
     session: AsyncSession,
     *,
-    status: EventStatus | None,
+    statuses: Sequence[EventStatus] | None,
     priority: Priority | None,
     category: Category | None,
     limit: int,
@@ -46,12 +46,13 @@ async def list_page(
     filters = [
         column == value
         for column, value in (
-            (Event.status, status),
             (Event.priority, priority),
             (Event.category, category),
         )
         if value is not None
     ]
+    if statuses:
+        filters.append(Event.status.in_(statuses))
     total = await session.scalar(select(func.count()).select_from(Event).where(*filters))
     events = await session.scalars(
         select(Event)

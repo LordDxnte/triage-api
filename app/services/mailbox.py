@@ -29,6 +29,11 @@ MAX_DOWNLOAD_BYTES = 500_000  # enough for the text; large attachments are cut o
 MAX_BODY_LENGTH = 4_000  # keeps LLM calls small
 MAX_BACKLOG = 200
 
+# Tracking links run to hundreds of characters. The site is what matters, to people and the LLM.
+LONG_LINK = re.compile(r"(https?://[^\s/<>\"')\]]+)/[^\s<>\"')\]]{30,}")
+# Newsletters pad their preview text with these.
+INVISIBLE = re.compile(r"[\u00ad\u034f\u180e\u200b-\u200f\u2060-\u2064\ufeff]")
+
 
 class MailLoginError(Exception):
     """The mail server rejected the address or password."""
@@ -161,7 +166,9 @@ def _body_text(message: EmailMessage) -> str:
         extractor.feed(text)
         extractor.close()
         text = "".join(extractor.parts)
-    text = re.sub(r"[^\S\n]+", " ", _clean(text, one_line=False))
+    text = INVISIBLE.sub("", _clean(text, one_line=False))
+    text = LONG_LINK.sub(r"\1/…", text)
+    text = re.sub(r"[^\S\n]+", " ", text)
     return re.sub(r"\s*\n\s*\n\s*", "\n\n", text).strip()
 
 

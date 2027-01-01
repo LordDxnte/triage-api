@@ -58,7 +58,9 @@ async def ingest_event(
 @router.get("")
 async def list_events(
     session: SessionDep,
-    status: EventStatus | None = None,
+    status: Annotated[
+        list[EventStatus] | None, Query(description="Repeat to match any of several")
+    ] = None,
     priority: Priority | None = None,
     category: Category | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
@@ -66,7 +68,7 @@ async def list_events(
 ) -> EventPage:
     """List events, newest first."""
     events, total = await service.list_page(
-        session, status=status, priority=priority, category=category, limit=limit, offset=offset
+        session, statuses=status, priority=priority, category=category, limit=limit, offset=offset
     )
     return EventPage(
         items=[EventSummary.model_validate(event) for event in events],

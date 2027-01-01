@@ -1,15 +1,24 @@
 import { createApi } from "./api.js";
 import { createDemoApi } from "./demo.js";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 50;
 const REFRESH_MS = 5000;
 const REFRESH_WHILE_TRIAGING_MS = 800;
 const KEY_STORAGE = "triage-api-key";
 
-const STATUSES = ["queued", "processing", "triaged", "failed", "resolved", "archived"];
-const PRIORITIES = ["urgent", "high", "medium", "low"];
 const IN_PROGRESS = ["queued", "processing"];
-const CLOSED = ["resolved", "archived"];
+const VIEWS = {
+  inbox: [...IN_PROGRESS, "triaged", "failed"],
+  done: ["resolved", "archived"],
+};
+const GROUPS = [
+  ["Needs attention", (event) => ["urgent", "high"].includes(event.priority)],
+  ["Being sorted", (event) => IN_PROGRESS.includes(event.status)],
+  ["Could not be sorted", (event) => event.status === "failed"],
+  ["When you have time", (event) => event.priority === "medium"],
+  ["No rush", () => true],
+];
+const NO_REPLY = "No reply needed.";
 
 const PRESETS = {
   outage: {
@@ -39,7 +48,8 @@ const isNarrow = () => matchMedia("(max-width: 800px)").matches;
 
 const $ = (id) => document.getElementById(id);
 const state = {
-  filters: { status: "", priority: "", category: "" },
+  view: "inbox",
+  category: "",
   offset: 0,
   page: null,
   stats: null,
@@ -79,6 +89,11 @@ function timeAgo(iso) {
   return relativeTime.format(-Math.round(minutes / 60 / 24), "day");
 }
 
+/** `"Ana Ruiz" <ana@example.com>` -> `Ana Ruiz` */
+function senderName(sender) {
+  return sender.replace(/\s*<[^>]*>$/, "").replace(/^"|"$/g, "") || sender;
+}
+
 /** Replace the content only if it would change, and keep the keyboard focus where it was. */
 function update(container, signature, build) {
   const key = JSON.stringify(signature);
@@ -110,7 +125,12 @@ async function refresh() {
   const { selectedId } = state;
   try {
     const [page, stats, selected] = await Promise.all([
-      api.listEvents({ ...state.filters, limit: PAGE_SIZE, offset: state.offset }),
+      api.listEvents({
+        status: VIEWS[state.view],
+        category: state.category,
+        limit: PAGE_SIZE,
+        offset: state.offset,
+      }),
       api.getStats(),
       selectedId ? api.getEvent(selectedId) : null,
     ]);
@@ -151,12 +171,12 @@ function select(id) {
   state.selected = null;
   render();
   refresh();
+  $("detail").scrollTop = 0;
   if (id) $("detail").scrollIntoView({ block: "nearest" });
 }
 
-function setFilters(filters) {
-  Object.assign(state.filters, filters);
-  state.offset = 0;
+function show(changes) {
+  Object.assign(state, changes, { offset: 0, page: null });
   if (isNarrow()) Object.assign(state, { selectedId: null, selected: null }); // show the results
   render();
   refresh();
@@ -167,7 +187,11 @@ async function saveChanges(changes) {
   try {
     const event = await api.updateEvent(id, changes);
     if ("notes" in changes) noteDrafts.delete(id);
-    if (state.selectedId === id) state.selected = event;
+    if (state.selectedId === id) {
+      const leavesList = !VIEWS[state.view].includes(event.status);
+      state.selected = leavesList ? null : event;
+      if (leavesList) state.selectedId = null;
+    }
     render();
     await refresh();
   } catch (error) {
@@ -178,92 +202,44 @@ async function saveChanges(changes) {
 // Rendering
 
 function render() {
-  renderTiles();
-  renderFilters();
+  renderControls();
   renderList();
   renderDetail();
 }
 
-function renderTiles() {
-  const { stats, filters } = state;
-  const tiles = [
-    ...PRIORITIES.map((name) => ["priority", name, stats?.by_priority[name]]),
-    ["status", "failed", stats?.by_status.failed],
-  ];
-  update($("tiles"), [tiles, filters], () =>
-    tiles.map(([filter, name, count]) => {
-      const pressed = filters[filter] === name;
-      return el(
-        "button",
-        {
-          type: "button",
-          class: `tile ${name}`,
-          "aria-pressed": String(pressed),
-          "data-focus": name,
-          onclick: () => setFilters({ [filter]: pressed ? "" : name }),
-        },
-        el("strong", {}, String(count ?? "–")),
-        capitalise(name),
-      );
-    }),
-  );
-}
-
-function options(values) {
-  return [
-    el("option", { value: "" }, "All"),
-    ...values.map((value) => el("option", { value }, capitalise(value))),
-  ];
-}
-
-function renderFilters() {
+function renderControls() {
+  for (const view of Object.keys(VIEWS)) {
+    $(`view-${view}`).setAttribute("aria-pressed", String(state.view === view));
+  }
   // Which categories are in use depends on the server's triage profile.
   const categories = Object.keys(state.stats?.by_category ?? {});
-  update($("filter-category"), categories, () => options(categories));
-  for (const [name, value] of Object.entries(state.filters)) $(`filter-${name}`).value = value;
-}
-
-function badgeFor({ status, priority }) {
-  if (IN_PROGRESS.includes(status)) return el("span", { class: "badge working" }, "Triaging");
-  if (priority) return el("span", { class: `badge ${priority}` }, capitalise(priority));
-  return el("span", { class: `badge ${status}` }, capitalise(status));
+  update($("category"), categories, () => [
+    el("option", { value: "" }, "Everything"),
+    ...categories.map((name) => el("option", { value: name }, capitalise(name))),
+  ]);
+  $("category").value = state.category;
 }
 
 function renderList() {
-  const { page, selectedId, filters } = state;
+  const { page, selectedId, view, category } = state;
   const items = page?.items ?? [];
-  const rows = items.map((item) => [item, timeAgo(item.created_at)]);
-  const isFiltered = Object.values(filters).some(Boolean);
-
+  const ages = items.map((item) => timeAgo(item.created_at));
   const needsKey = !isDemo && !apiKey;
-  update($("list"), [Boolean(page), rows, selectedId, isFiltered, needsKey], () => {
-    if (!page) {
-      const hint = needsKey ? "Enter your API key to see events." : "Loading events…";
-      return [el("p", { class: "empty" }, hint)];
-    }
+
+  update($("list"), [Boolean(page), items, ages, selectedId, view, category, needsKey], () => {
+    if (!page) return [hint(needsKey ? "Enter your API key to see messages." : "Loading…")];
     if (!items.length) {
-      const hint = isFiltered
-        ? "No events match these filters."
-        : "No events yet. Send a test event to see triage in action.";
-      return [el("p", { class: "empty" }, hint)];
+      if (category) return [hint("Nothing here in this category.")];
+      return [hint(view === "done" ? "Nothing marked as done yet." : "All clear. Nothing to read.")];
     }
-    return rows.map(([item, age]) => {
-      const closed = CLOSED.includes(item.status);
-      const meta = [closed && capitalise(item.status), item.category, item.sender, item.source];
-      return el(
-        "button",
-        {
-          type: "button",
-          class: closed ? "row closed" : "row",
-          "aria-current": String(item.id === selectedId),
-          "data-focus": item.id,
-          onclick: () => select(item.id),
-        },
-        badgeFor(item),
-        el("span", { class: "subject" }, item.subject || "(no subject)"),
-        el("time", { datetime: item.created_at }, age),
-        el("span", { class: "meta" }, meta.filter(Boolean).join(" · ")),
-      );
+    if (view === "done") return items.map(row);
+
+    const remaining = new Set(items);
+    return GROUPS.flatMap(([title, belongs]) => {
+      const members = [...remaining].filter(belongs);
+      members.forEach((item) => remaining.delete(item));
+      if (!members.length) return [];
+      return [el("h2", { class: "group" }, title, el("span", {}, members.length)), ...members.map(row)];
     });
   });
 
@@ -275,92 +251,129 @@ function renderList() {
   $("next").disabled = state.offset + PAGE_SIZE >= total;
 }
 
+const hint = (text) => el("p", { class: "empty" }, text);
+
+function row(item) {
+  return el(
+    "button",
+    {
+      type: "button",
+      class: `row ${item.priority ?? ""}`,
+      "aria-current": String(item.id === state.selectedId),
+      "data-focus": item.id,
+      onclick: () => select(item.id),
+    },
+    el("span", { class: "from" }, senderName(item.sender)),
+    el("time", { datetime: item.created_at }, timeAgo(item.created_at)),
+    el("span", { class: "subject" }, item.subject || "(no subject)"),
+    item.summary && el("span", { class: "summary" }, item.summary),
+  );
+}
+
 function renderDetail() {
   const { selected: event, selectedId } = state;
   document.querySelector(".workspace").classList.toggle("has-selection", Boolean(selectedId));
   update($("detail"), [selectedId, event], () => {
     const back = el(
       "button",
-      { type: "button", class: "quiet back", onclick: () => select(null) },
-      "Back to list",
+      { type: "button", class: "back", onclick: () => select(null) },
+      "Back",
     );
-    if (!selectedId) return [el("p", { class: "empty" }, "Select an event to see its triage.")];
-    if (!event) return [back, el("p", { class: "empty" }, "Loading…")];
-    return [back, ...detailHeader(event), ...detailTriage(event), ...detailWorkflow(event)];
+    if (!selectedId) return [hint("Pick a message to read it.")];
+    if (!event) return [back, hint("Loading…")];
+    return [back, ...detail(event)];
   });
 }
 
-function section(title, content, action) {
-  return el("section", {}, el("div", { class: "heading" }, el("h3", {}, title), action), content);
-}
-
-function detailHeader(event) {
+function detail(event) {
   const { triage } = event;
+  const received = new Date(event.created_at).toLocaleString([], {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+  const done = VIEWS.done.includes(event.status);
+  const close = el(
+    "button",
+    {
+      type: "button",
+      class: "primary",
+      "data-focus": "done",
+      onclick: () => {
+        close.disabled = true;
+        saveChanges({ status: "resolved" }).then(() => (close.disabled = false));
+      },
+    },
+    "Mark as done",
+  );
+
   return [
     el("h2", {}, event.subject || "(no subject)"),
+    el("p", { class: "muted" }, event.sender, el("br"), received),
+    summaryBox(event),
+    el("p", { class: "done" }, done ? "Marked as done" : close),
+    triage && triage.suggested_reply !== NO_REPLY && replyBox(triage.suggested_reply),
     el(
-      "p",
-      { class: "muted" },
-      `${event.sender} via ${event.source}, `,
-      el(
-        "time",
-        { datetime: event.created_at },
-        new Date(event.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }),
-      ),
+      "section",
+      {},
+      el("h3", {}, "Original message"),
+      el("p", { class: "text" }, event.body),
     ),
-    el(
-      "div",
-      { class: "badges" },
-      badgeFor({ status: event.status, priority: triage?.priority }),
-      triage && el("span", { class: "badge" }, capitalise(triage.category)),
-      CLOSED.includes(event.status)
-        ? el("span", { class: "badge" }, capitalise(event.status))
-        : null,
-      triage &&
-        el(
-          "span",
-          { class: "muted" },
-          `${Math.round(triage.confidence * 100)}% confident, ` +
-            `took ${(triage.latency_ms / 1000).toFixed(1)} s`,
-        ),
-    ),
-  ];
+    notesBox(event),
+  ].filter(Boolean);
 }
 
-function detailTriage(event) {
-  const message = section("Message", el("p", { class: "text" }, event.body));
-  if (event.triage) {
-    const reply = event.triage.suggested_reply;
-    const copy = el("button", { type: "button", class: "quiet", "data-focus": "copy" }, "Copy");
-    copy.addEventListener("click", async () => {
-      try {
-        await navigator.clipboard.writeText(reply);
-        copy.textContent = "Copied";
-      } catch {
-        copy.textContent = "Copy failed";
-      }
-      setTimeout(() => (copy.textContent = "Copy"), 2000);
-    });
-    return [
-      section("Summary", el("p", { class: "text" }, event.triage.summary)),
-      message,
-      section("Draft reply", el("p", { class: "text reply" }, reply), copy),
-    ];
+function summaryBox({ status, triage, error_message }) {
+  if (triage) {
+    const label = `${capitalise(triage.priority)} priority, ${triage.category}`;
+    const sure = `AI summary, ${Math.round(triage.confidence * 100)}% sure`;
+    return el(
+      "section",
+      { class: `callout ${triage.priority}` },
+      el("h3", {}, label),
+      el("p", { class: "text" }, triage.summary),
+      el("p", { class: "fine" }, sure),
+    );
   }
-  if (event.error_message) {
-    return [section("Triage failed", el("p", { class: "text" }, event.error_message)), message];
+  if (error_message) {
+    return el(
+      "section",
+      { class: "callout" },
+      el("h3", {}, "The AI could not sort this one"),
+      el("p", { class: "fine" }, error_message),
+    );
   }
-  return [message];
+  const waiting = IN_PROGRESS.includes(status) ? "Sorting…" : "Closed before it was sorted";
+  return el("section", { class: "callout" }, el("h3", {}, waiting));
 }
 
-function detailWorkflow(event) {
+function replyBox(reply) {
+  const copy = el("button", { type: "button", "data-focus": "copy" }, "Copy reply");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(reply);
+      copy.textContent = "Copied";
+    } catch {
+      copy.textContent = "Copy failed";
+    }
+    setTimeout(() => (copy.textContent = "Copy reply"), 2000);
+  });
+  return el(
+    "section",
+    {},
+    el("h3", {}, "Suggested reply"),
+    el("p", { class: "text reply" }, reply),
+    copy,
+  );
+}
+
+function notesBox(event) {
+  const draft = noteDrafts.get(event.id);
   const save = el(
     "button",
     {
       type: "button",
-      class: "quiet",
       "data-focus": "save-notes",
-      disabled: !noteDrafts.has(event.id),
+      disabled: draft === undefined,
       onclick: () => {
         save.disabled = true;
         saveChanges({ notes: noteDrafts.get(event.id) || null }).then(
@@ -368,47 +381,26 @@ function detailWorkflow(event) {
         );
       },
     },
-    "Save notes",
+    "Save note",
   );
   const notes = el("textarea", {
     rows: 3,
     maxlength: 10000,
-    "aria-label": "Notes",
+    "aria-label": "Note",
     "data-focus": "notes",
-    placeholder: "Add a note for your team",
     oninput: () => {
       noteDrafts.set(event.id, notes.value);
       save.disabled = false;
     },
   });
-  notes.value = noteDrafts.get(event.id) ?? event.notes ?? "";
-
-  const close = (status, label, style) =>
-    event.status === status
-      ? null
-      : el(
-          "button",
-          {
-            type: "button",
-            class: style,
-            "data-focus": status,
-            onclick: (click) => {
-              const button = click.currentTarget;
-              button.disabled = true;
-              saveChanges({ status }).then(() => (button.disabled = false));
-            },
-          },
-          label,
-        );
-  return [
-    section("Notes", notes, save),
-    el(
-      "div",
-      { class: "actions" },
-      close("archived", "Archive", "quiet"),
-      close("resolved", "Resolve", "primary"),
-    ),
-  ];
+  notes.value = draft ?? event.notes ?? "";
+  return el(
+    "details",
+    { open: Boolean(notes.value) },
+    el("summary", {}, event.notes ? "Your note" : "Add a note"),
+    notes,
+    save,
+  );
 }
 
 // Dialogs
@@ -435,8 +427,7 @@ async function sendTestEvent(submit) {
   try {
     const event = await api.ingest({ source: "dashboard", external_id: composeId, ...fields });
     $("compose-dialog").close();
-    Object.assign(state.filters, { status: "", priority: "", category: "" });
-    state.offset = 0;
+    Object.assign(state, { view: "inbox", category: "", offset: 0 });
     select(event.id);
   } catch (error) {
     if (!handleRejectedKey(error)) $("compose-error").textContent = error.message;
@@ -448,12 +439,12 @@ async function sendTestEvent(submit) {
 // Start
 
 function connectControls() {
-  $("filter-status").append(...options(STATUSES));
-  $("filter-priority").append(...options(PRIORITIES));
-  for (const name of Object.keys(state.filters)) {
-    const menu = $(`filter-${name}`);
-    menu.addEventListener("change", () => setFilters({ [name]: menu.value }));
+  for (const view of Object.keys(VIEWS)) {
+    $(`view-${view}`).addEventListener("click", () =>
+      show({ view, selectedId: null, selected: null }),
+    );
   }
+  $("category").addEventListener("change", () => show({ category: $("category").value }));
   const turnPage = (step) => () => {
     state.offset = Math.max(0, state.offset + step * PAGE_SIZE);
     refresh();

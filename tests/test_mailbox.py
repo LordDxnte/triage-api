@@ -201,6 +201,14 @@ def test_html_is_reduced_to_its_text() -> None:
     assert parse(message.as_bytes()).body == "Hello Ana,\nyour parcel"
 
 
+def test_links_and_padding_are_tidied() -> None:
+    link = "https://click.shop.example/track/" + "a1B2" * 50
+    body = parse(
+        make_email(body=f"Sale\u200b\u034f now ({link}) or https://shop.example/help")
+    ).body
+    assert body == "Sale now (https://click.shop.example/…) or https://shop.example/help"
+
+
 def test_encoded_headers_are_decoded() -> None:
     parsed = parse(b"Subject: =?utf-8?q?Caf=C3=A9?=\r\nFrom: a@b.c\r\n\r\nhi")
     assert parsed.subject == "Café"
