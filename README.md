@@ -22,12 +22,12 @@
 **triage-api** takes in emails, tickets and webhooks, and has an LLM work out what each one is, how
 urgent it is and how to answer it. Anything important goes straight to Telegram.
 
-| | |
-|---|---|
-| **No duplicates** | A database constraint makes ingestion idempotent, even for simultaneous requests |
-| **AI output you can rely on** | Every response must pass a Pydantic schema; transient errors are retried with backoff |
-| **Nothing gets lost** | Events interrupted by a crash or restart are found and triaged again |
-| **Runs without keys** | `MOCK_LLM=true` replaces Groq with deterministic keyword rules |
+- **No duplicates.** A database constraint makes ingestion idempotent, even for simultaneous
+  requests.
+- **AI output you can rely on.** Every response must pass a Pydantic schema. Transient errors are
+  retried with backoff, and lasting ones are stored on the event.
+- **Nothing gets lost.** Events interrupted by a crash or restart are found and triaged again.
+- **Runs without keys.** `MOCK_LLM=true` replaces Groq with deterministic keyword rules.
 
 ## Quick start
 
@@ -48,13 +48,14 @@ LLM. For real triage, set `MOCK_LLM=false` and `GROQ_API_KEY`.
 ```mermaid
 flowchart LR
     client[Client] -->|X-API-Key| api[FastAPI]
-    api -->|store as queued| db[(SQLite / PostgreSQL)]
-    api -->|background task| worker[Triage worker]
-    recovery[Recovery loop] -->|stale events| worker
-    worker <-->|claim event, save result| db
-    worker <-->|JSON, checked by Pydantic| llm[Groq or mock]
+    api -->|queued event| db[(Database)]
+    db <-->|claim, save result| worker[Triage worker]
+    worker <-->|validated JSON| llm[Groq or mock]
     worker -->|high / urgent| telegram[Telegram]
 ```
+
+The API answers as soon as an event is stored, and triage starts in a background task. A recovery
+loop checks every minute for events whose triage was interrupted.
 
 An event moves through these statuses:
 
