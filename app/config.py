@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     database_url: str = Field(default="sqlite+aiosqlite:///./triage.db", repr=False)
     log_level: str = "INFO"
 
+    triage_profile: Literal["support", "personal"] = "support"
     mock_llm: bool = False
     groq_api_key: SecretStr | None = None
     groq_model: str = "openai/gpt-oss-20b"
@@ -22,8 +23,18 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr | None = None
     telegram_chat_id: str | None = None
 
+    # Email checking is off unless both the address and the password are set.
+    mail_address: str | None = None
+    mail_app_password: SecretStr | None = None
+    mail_host: str = "imap.gmail.com"
+    mail_check_seconds: float = Field(default=180.0, ge=60)
+    # Comma-separated. Emails containing any of these are ignored: not stored, not sent to the LLM.
+    mail_skip: str = (
+        "verification code,security code,login code,one-time,passcode,reset your password"
+    )
+
     # Unfinished events untouched for this long are assumed lost and triaged again. Keep it well
-    # above the slowest possible triage (attempts x (timeout + 10s backoff)).
+    # above the slowest possible triage (attempts x (timeout + 45s backoff)).
     stale_after_seconds: float = Field(default=600.0, gt=0)
     recovery_interval_seconds: float = Field(default=60.0, gt=0)
 
@@ -54,6 +65,8 @@ class Settings(BaseSettings):
             raise ValueError("Set GROQ_API_KEY, or MOCK_LLM=true to run without it")
         if (self.telegram_bot_token is None) != (self.telegram_chat_id is None):
             raise ValueError("Set both TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, or neither")
+        if (self.mail_address is None) != (self.mail_app_password is None):
+            raise ValueError("Set both MAIL_ADDRESS and MAIL_APP_PASSWORD, or neither")
         return self
 
 

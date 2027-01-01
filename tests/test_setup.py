@@ -35,9 +35,10 @@ def test_database_url_gets_async_driver(given: str, expected: str) -> None:
         {"mock_llm": True},
         {"api_key": "test-api-key"},
         {"api_key": "test-api-key", "mock_llm": True, "telegram_bot_token": "token"},
+        {"api_key": "test-api-key", "mock_llm": True, "mail_address": "me@example.com"},
         {"api_key": "test-api-key", "mock_llm": True, "database_url": "mysql://host/db"},
     ],
-    ids=["no api key", "no groq key", "half of telegram", "unsupported database"],
+    ids=["no api key", "no groq key", "half of telegram", "half of mail", "unsupported database"],
 )
 def test_incomplete_settings_are_rejected(values: dict) -> None:
     with pytest.raises(ValidationError):

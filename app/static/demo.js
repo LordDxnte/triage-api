@@ -4,7 +4,7 @@ import { ApiError } from "./api.js";
 
 const TRIAGE_DELAY_MS = 1500;
 
-// The same rules as MockLLMClient in app/services/llm.py. First match wins.
+// The same rules as the support profile in app/services/profiles.py. First match wins.
 const RULES = [
   [["unsubscribe", "lottery", "crypto giveaway"], "spam", "low"],
   [["breach", "hacked", "phishing"], "security", "urgent"],
@@ -88,6 +88,10 @@ export async function createDemoApi() {
           (event) => event.status,
         ),
         by_priority: count(["low", "medium", "high", "urgent"], (event) => event.triage?.priority),
+        by_category: count(
+          ["support", "billing", "sales", "bug", "security", "spam", "other"],
+          (event) => event.triage?.category,
+        ),
       };
     },
     async updateEvent(id, changes) {

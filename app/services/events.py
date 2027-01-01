@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Iterable
 from enum import StrEnum
 
 from sqlalchemy import func, select
@@ -71,18 +72,19 @@ async def apply_update(session: AsyncSession, event: Event, changes: EventUpdate
     return event
 
 
-async def get_stats(session: AsyncSession) -> Stats:
+async def get_stats(session: AsyncSession, categories: Iterable[Category]) -> Stats:
+    """Count events. `categories` are always listed, even when nothing is in them."""
     by_status = await _count_by(session, Event.status, EventStatus)
     return Stats(
         total=sum(by_status.values()),
         by_status=by_status,
         by_priority=await _count_by(session, Event.priority, Priority),
-        by_category=await _count_by(session, Event.category, Category),
+        by_category=await _count_by(session, Event.category, categories),
     )
 
 
-async def _count_by(session: AsyncSession, column, enum: type[StrEnum]) -> dict:
+async def _count_by(session: AsyncSession, column, always: Iterable[StrEnum]) -> dict:
     rows = await session.execute(
         select(column, func.count()).where(column.is_not(None)).group_by(column)
     )
-    return dict.fromkeys(enum, 0) | {value: count for value, count in rows}
+    return dict.fromkeys(always, 0) | {value: count for value, count in rows}

@@ -12,6 +12,7 @@ from app.routers import dashboard, events, health, stats
 from app.schemas import ErrorResponse
 from app.security import require_api_key
 from app.services.llm import build_llm_client
+from app.services.mailbox import build_mail_watcher
 from app.services.telegram import build_notifier
 from app.services.triage import TriageWorker
 
@@ -27,15 +28,16 @@ def configure_logging(level: str) -> None:
 @contextlib.asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     state = app.state
-    recovery = asyncio.create_task(
-        state.worker.recover_forever(state.settings.recovery_interval_seconds)
-    )
+    loops = [state.worker.recover_forever(state.settings.recovery_interval_seconds)]
+    if state.mail_watcher:
+        loops.append(state.mail_watcher.watch_forever(state.settings.mail_check_seconds))
+    tasks = [asyncio.create_task(loop) for loop in loops]
     try:
         yield
     finally:
-        recovery.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await recovery
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
         await state.llm.aclose()
         if state.notifier:
             await state.notifier.aclose()
@@ -63,6 +65,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.notifier,
         max_attempts=settings.llm_max_attempts,
         stale_after_seconds=settings.stale_after_seconds,
+    )
+    app.state.mail_watcher = build_mail_watcher(
+        settings, app.state.session_factory, app.state.worker
     )
 
     v1 = APIRouter(

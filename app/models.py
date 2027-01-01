@@ -3,7 +3,17 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Self
 
-from sqlalchemy import DateTime, Enum, Float, Integer, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    Enum,
+    Float,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
@@ -25,10 +35,16 @@ class Priority(StrEnum):
 
 
 class Category(StrEnum):
+    # Each triage profile uses some of these: see app/services/profiles.py.
     SUPPORT = "support"
     BILLING = "billing"
     SALES = "sales"
     BUG = "bug"
+    PERSONAL = "personal"
+    WORK = "work"
+    BILLS = "bills"
+    DELIVERIES = "deliveries"
+    NEWSLETTERS = "newsletters"
     SECURITY = "security"
     SPAM = "spam"
     OTHER = "other"
@@ -98,3 +114,13 @@ class Event(Base):
     def triage(self) -> Self | None:
         """The nested `triage` object in API responses; None until triage has succeeded."""
         return self if self.triaged_at is not None else None
+
+
+class MailboxCursor(Base):
+    """How far each watched mailbox has been read."""
+
+    __tablename__ = "mailbox_cursors"
+
+    address: Mapped[str] = mapped_column(String(320), primary_key=True)
+    uid_validity: Mapped[int] = mapped_column(BigInteger)
+    last_uid: Mapped[int] = mapped_column(BigInteger)

@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 ALERT_PRIORITIES = {Priority.HIGH, Priority.URGENT}
 UNFINISHED = (EventStatus.QUEUED, EventStatus.PROCESSING)
-MAX_BACKOFF_SECONDS = 10.0
+MAX_BACKOFF_SECONDS = 45.0  # rate limits on the free Groq tier reset within a minute
 MAX_ERROR_LENGTH = 1_000
 RECOVERY_BATCH_SIZE = 50
 

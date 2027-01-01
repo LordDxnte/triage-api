@@ -8,7 +8,6 @@ const KEY_STORAGE = "triage-api-key";
 
 const STATUSES = ["queued", "processing", "triaged", "failed", "resolved", "archived"];
 const PRIORITIES = ["urgent", "high", "medium", "low"];
-const CATEGORIES = ["support", "billing", "sales", "bug", "security", "spam", "other"];
 const IN_PROGRESS = ["queued", "processing"];
 const CLOSED = ["resolved", "archived"];
 
@@ -210,7 +209,17 @@ function renderTiles() {
   );
 }
 
+function options(values) {
+  return [
+    el("option", { value: "" }, "All"),
+    ...values.map((value) => el("option", { value }, capitalise(value))),
+  ];
+}
+
 function renderFilters() {
+  // Which categories are in use depends on the server's triage profile.
+  const categories = Object.keys(state.stats?.by_category ?? {});
+  update($("filter-category"), categories, () => options(categories));
   for (const [name, value] of Object.entries(state.filters)) $(`filter-${name}`).value = value;
 }
 
@@ -439,13 +448,10 @@ async function sendTestEvent(submit) {
 // Start
 
 function connectControls() {
-  const options = { status: STATUSES, priority: PRIORITIES, category: CATEGORIES };
-  for (const [name, values] of Object.entries(options)) {
+  $("filter-status").append(...options(STATUSES));
+  $("filter-priority").append(...options(PRIORITIES));
+  for (const name of Object.keys(state.filters)) {
     const menu = $(`filter-${name}`);
-    menu.append(
-      el("option", { value: "" }, "All"),
-      ...values.map((value) => el("option", { value }, capitalise(value))),
-    );
     menu.addEventListener("change", () => setFilters({ [name]: menu.value }));
   }
   const turnPage = (step) => () => {

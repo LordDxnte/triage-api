@@ -90,6 +90,20 @@ stateDiagram-v2
 You can also resolve or archive an event before triage finishes. It then stays closed, and any late
 triage result is discarded.
 
+## Use it on your own inbox
+
+The service can watch a Gmail inbox, or any other that allows IMAP with a password, and triage new
+email as it arrives.
+
+1. Create an [app password](https://myaccount.google.com/apppasswords). Google requires 2-step
+   verification for this.
+2. Set `TRIAGE_PROFILE=personal`, `MAIL_ADDRESS` and `MAIL_APP_PASSWORD` in `.env`.
+3. Run `uv run alembic upgrade head`, then restart the service.
+
+It starts with email that arrives from then on. The inbox is opened read-only: nothing is sent,
+deleted or marked as read. The text of each email does go to Groq and is stored in your database.
+Emails containing a `MAIL_SKIP` word, such as login codes, are neither sent nor stored.
+
 ## API
 
 Every `/v1` route needs the `X-API-Key` header.
@@ -168,6 +182,11 @@ incomplete.
 | `GROQ_MODEL` | `openai/gpt-oss-20b` | |
 | `LLM_TIMEOUT_SECONDS` | `20` | Per attempt |
 | `LLM_MAX_ATTEMPTS` | `3` | |
+| `TRIAGE_PROFILE` | `support` | `personal` switches to categories for your own inbox |
+| `MAIL_ADDRESS`, `MAIL_APP_PASSWORD` | | Set both to turn email checking on |
+| `MAIL_HOST` | `imap.gmail.com` | |
+| `MAIL_CHECK_SECONDS` | `180` | At least 60 |
+| `MAIL_SKIP` | login codes and password resets | Comma-separated; emails containing any of these are ignored |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | | Set both to turn alerts on |
 | `STALE_AFTER_SECONDS` | `600` | When unfinished events are triaged again |
 | `RECOVERY_INTERVAL_SECONDS` | `60` | How often to look for them |

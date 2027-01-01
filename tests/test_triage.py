@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from app.models import Event, EventStatus, Priority, utcnow
 from app.schemas import TriageResult
 from app.services.llm import GroqClient, LLMError, RetryableLLMError
+from app.services.profiles import PERSONAL, SUPPORT, Profile
 from app.services.telegram import TelegramNotifier
 from app.services.triage import TriageWorker
 from tests.conftest import make_payload
@@ -170,14 +171,16 @@ async def test_recovery_picks_up_only_stale_unfinished_events(harness: Harness) 
 # Groq client
 
 
-def groq_client(response: httpx.Response, requests: list | None = None) -> GroqClient:
+def groq_client(
+    response: httpx.Response, requests: list | None = None, profile: Profile = SUPPORT
+) -> GroqClient:
     def handle(request: httpx.Request) -> httpx.Response:
         if requests is not None:
             requests.append(json.loads(request.content))
         return response
 
     http_client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
-    return GroqClient("test-key", "test-model", timeout=5, http_client=http_client)
+    return GroqClient("test-key", "test-model", timeout=5, profile=profile, http_client=http_client)
 
 
 def completion(content: str) -> httpx.Response:
@@ -235,6 +238,15 @@ async def test_groq_http_errors(status: int, code: str, retryable: bool) -> None
     assert isinstance(caught.value, RetryableLLMError) is retryable
     if retryable:
         assert caught.value.retry_after == 7
+
+
+async def test_profile_limits_the_categories() -> None:
+    requests: list[dict] = []
+    client = groq_client(completion(RESULT.model_dump_json()), requests, profile=PERSONAL)
+    with pytest.raises(RetryableLLMError, match="billing is not in use"):
+        await client.triage(Event(**make_payload()))
+    prompt = requests[0]["messages"][0]["content"]
+    assert '"newsletters"' in prompt and '"billing"' not in prompt
 
 
 # Telegram
