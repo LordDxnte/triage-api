@@ -11,6 +11,7 @@
 </p>
 
 <p align="center">
+  <a href="https://lorddxnte.github.io/triage-api/"><b>Live demo</b></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#api">API</a> ·
@@ -30,8 +31,10 @@ urgent it is and how to answer it. Anything important goes straight to Telegram.
 - **Runs without keys.** `MOCK_LLM=true` replaces Groq with deterministic keyword rules.
 
 <p align="center">
-  <img src="docs/dashboard.png" alt="Dashboard with events sorted by priority and one open, showing its summary and draft reply" width="100%">
+  <a href="https://lorddxnte.github.io/triage-api/"><img src="docs/dashboard.png" alt="Dashboard listing events with their priorities, and one open with its summary and draft reply" width="100%"></a>
 </p>
+
+**[Try the live demo](https://lorddxnte.github.io/triage-api/)**: it runs on sample data in your browser, with nothing to install.
 
 ## Quick start
 
