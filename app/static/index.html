@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'">
+    <meta name="description" content="Dashboard for triage-api: messages sorted by an LLM, with priorities, summaries and draft replies.">
+    <title>triage-api dashboard</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f2a2c'/%3E%3Cpath d='M9 9l7 7 7-7M9 17l7 7 7-7' fill='none' stroke='%232dd4bf' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="static/style.css">
+    <script type="module" src="static/app.js"></script>
+  </head>
+  <body>
+    <p id="demo-banner" class="demo-banner" hidden>
+      Live demo with sample data. Nothing you do here is sent or saved.
+      <a href="https://github.com/LordDxnte/triage-api">See the code on GitHub</a>
+    </p>
+
+    <header class="topbar">
+      <h1>triage-api</h1>
+      <button id="open-key" class="quiet" type="button">API key</button>
+      <button id="open-compose" class="primary" type="button">Send test event</button>
+    </header>
+
+    <p id="problem" class="problem" role="alert" hidden></p>
+
+    <main>
+      <section id="tiles" class="tiles" aria-label="Filter by priority or failure"></section>
+
+      <div class="workspace">
+        <section class="panel" aria-label="Events">
+          <div class="filters">
+            <label>Status <select id="filter-status"></select></label>
+            <label>Priority <select id="filter-priority"></select></label>
+            <label>Category <select id="filter-category"></select></label>
+          </div>
+          <div id="list" class="list"></div>
+          <nav id="pager" class="pager" aria-label="Pages" hidden>
+            <button id="previous" class="quiet" type="button">Previous</button>
+            <span id="page-label"></span>
+            <button id="next" class="quiet" type="button">Next</button>
+          </nav>
+        </section>
+
+        <section id="detail" class="panel detail" aria-label="Selected event"></section>
+      </div>
+    </main>
+
+    <dialog id="key-dialog" aria-labelledby="key-title">
+      <form id="key-form">
+        <h2 id="key-title">Enter your API key</h2>
+        <p class="muted">The <code>API_KEY</code> value from your <code>.env</code> file. It is forgotten when you close this tab.</p>
+        <p id="key-error" class="form-error" role="alert"></p>
+        <label>API key <input id="key-input" type="password" autocomplete="off" required></label>
+        <div class="actions"><button class="primary" type="submit">Continue</button></div>
+      </form>
+    </dialog>
+
+    <dialog id="compose-dialog" aria-labelledby="compose-title">
+      <form id="compose-form">
+        <h2 id="compose-title">Send a test event</h2>
+        <div class="presets">
+          <span class="muted">Fill in an example:</span>
+          <button class="quiet" type="button" data-preset="outage">Outage</button>
+          <button class="quiet" type="button" data-preset="refund">Refund</button>
+          <button class="quiet" type="button" data-preset="question">Question</button>
+        </div>
+        <label>From <input name="sender" maxlength="320" required></label>
+        <label>Subject <input name="subject" maxlength="500" required></label>
+        <label>Message <textarea name="body" rows="5" maxlength="50000" required></textarea></label>
+        <p id="compose-error" class="form-error" role="alert"></p>
+        <div class="actions">
+          <button id="compose-cancel" class="quiet" type="button">Cancel</button>
+          <button id="compose-send" class="primary" type="submit">Send</button>
+        </div>
+      </form>
+    </dialog>
+
+    <noscript><p class="problem">This dashboard needs JavaScript.</p></noscript>
+  </body>
+</html>

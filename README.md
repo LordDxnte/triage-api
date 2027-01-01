@@ -29,6 +29,10 @@ urgent it is and how to answer it. Anything important goes straight to Telegram.
 - **Nothing gets lost.** Events interrupted by a crash or restart are found and triaged again.
 - **Runs without keys.** `MOCK_LLM=true` replaces Groq with deterministic keyword rules.
 
+<p align="center">
+  <img src="docs/dashboard.png" alt="Dashboard with events sorted by priority and one open, showing its summary and draft reply" width="100%">
+</p>
+
 ## Quick start
 
 You need [uv](https://docs.astral.sh/uv/).
@@ -40,8 +44,16 @@ uv run alembic upgrade head
 uv run uvicorn app.main:create_app --factory --reload
 ```
 
-Interactive docs are at <http://localhost:8000/docs>. The example `.env` uses SQLite and the mock
-LLM. For real triage, set `MOCK_LLM=false` and `GROQ_API_KEY`.
+Open the dashboard at <http://localhost:8000> and enter the `API_KEY` from `.env`. The interactive
+API docs are at <http://localhost:8000/docs>. To add some sample events, run this in a second
+terminal:
+
+```bash
+uv run python scripts/seed_demo.py
+```
+
+The example `.env` uses SQLite and the mock LLM. For real triage, set `MOCK_LLM=false` and
+`GROQ_API_KEY`.
 
 ## How it works
 
@@ -209,4 +221,7 @@ days after it is created.
 - **Failed events are not retried automatically** once their attempts are used up. Ingesting them
   again returns the stored event and does not restart triage.
 - **Event text is untrusted.** The prompt tells the model to ignore instructions inside it, and the
-  output can only fill fixed fields. Still, review `suggested_reply` before sending it.
+  output can only fill fixed fields. Still, review `suggested_reply` before sending it. The
+  dashboard shows event text as plain text only, backed by a strict Content Security Policy.
+- **The dashboard is plain HTML, CSS and JavaScript** on top of the public API, with no build step.
+  Add `?demo` to its address to run it on sample data, without the backend.

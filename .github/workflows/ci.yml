@@ -65,6 +65,8 @@ jobs:
       - name: Ingest an event and wait for its triage
         run: |
           curl -sSf --retry 15 --retry-delay 1 --retry-all-errors http://localhost:8000/health
+          curl -sSf http://localhost:8000/ | grep -q "triage-api dashboard"
+          curl -sSf -o /dev/null http://localhost:8000/static/app.js
           id=$(curl -sSf http://localhost:8000/v1/events/ingest \
             -H "X-API-Key: ci-test-key" -H "Content-Type: application/json" \
             -d '{"source": "ci", "external_id": "1", "sender": "ci@example.com",

@@ -4,10 +4,11 @@ import logging
 from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, FastAPI, Security
+from fastapi.staticfiles import StaticFiles
 
 from app.config import Settings, get_settings
 from app.db import create_engine, create_session_factory
-from app.routers import events, health, stats
+from app.routers import dashboard, events, health, stats
 from app.schemas import ErrorResponse
 from app.security import require_api_key
 from app.services.llm import build_llm_client
@@ -74,4 +75,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app.include_router(health.router)
     app.include_router(v1)
+    app.include_router(dashboard.router)
+    app.mount("/static", StaticFiles(directory=dashboard.STATIC_DIR), name="static")
     return app
