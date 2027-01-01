@@ -43,9 +43,14 @@ Priorities:
 - medium: needs a reply, but nobody is blocked
 - low: informational, or needs no reply
 
-Use the category "other" when nothing else fits. Write suggested_reply as a short, polite draft in \
-the sender's language, without promising anything the message does not support. Set confidence to \
-how sure you are of the priority and category, from 0 to 1.
+Use the category "other" when nothing else fits. Set confidence to how sure you are of the \
+priority and category, from 0 to 1.
+
+Write suggested_reply as a short, polite draft in the sender's language. A person will review it \
+before anything is sent, and nothing has been done about the message yet: do not claim that \
+anything was fixed, escalated or scheduled, and do not promise updates or deadlines. All you know \
+is what the message says: do not confirm its claims or invent product steps, and ask for missing \
+details instead. Do not use placeholders such as [Your Name] or sign off with a name.
 
 Respond with only a JSON object that matches this JSON schema:
 {json.dumps(TriageResult.model_json_schema())}

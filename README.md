@@ -115,15 +115,17 @@ curl http://localhost:8000/v1/events/EVENT_ID -H "X-API-Key: dev-key-change-me"
   "triage": {
     "priority": "urgent",
     "category": "bug",
-    "summary": "[mock] dana@example.com: Checkout is down",
-    "suggested_reply": "Thanks for getting in touch. We are looking into this.",
-    "confidence": 0.9,
-    "latency_ms": 0
+    "summary": "Checkout service returning 500 errors during payment",
+    "suggested_reply": "Hi,\n\nThank you for letting us know. Could you please share any additional details that might help us investigate? For example:\n- When did the issue first appear?\n- Is it happening for all customers or only specific regions/accounts?\n- Any relevant logs or error messages you can provide?\n\nWe’ll look into it as soon as we have more information.\n\nThank you.",
+    "confidence": 0.95,
+    "latency_ms": 848
   }
 }
 ```
 
-(Shortened: the response also contains the original event and timestamps.)
+This is real output from `openai/gpt-oss-20b` on Groq, which took under a second. The full response
+also contains the original event and timestamps. With `MOCK_LLM=true`, the texts are
+simple placeholders.
 
 List, update and count:
 
