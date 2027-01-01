@@ -4,6 +4,7 @@ import re
 import socketserver
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from email.message import EmailMessage
 
 import pytest
@@ -67,7 +68,10 @@ class FakeImapHandler(socketserver.StreamRequestHandler):
             elif command.startswith("UID FETCH"):
                 uid = int(command.split()[2])
                 content = server.emails[uid]
-                self.send(f"* 1 FETCH (UID {uid} BODY[]<0> {{{len(content)}}}")
+                self.send(
+                    f'* 1 FETCH (UID {uid} INTERNALDATE "31-Dec-2026 10:30:00 +0200" '
+                    f"BODY[]<0> {{{len(content)}}}"
+                )
                 self.wfile.write(content)
                 self.send(")")
             self.send(f"{tag} OK done")
@@ -128,6 +132,7 @@ async def test_only_new_email_is_triaged(
     assert (event.source, event.external_id) == ("mailbox", "<new@example.com>")
     assert (event.sender, event.subject) == ("Ana <ana@example.com>", "Project meeting")
     assert (event.status, event.category) == (EventStatus.TRIAGED, "work")
+    assert event.created_at == datetime(2026, 12, 31, 8, 30, tzinfo=UTC)
 
 
 async def test_mailbox_is_never_modified(server: FakeImapServer, watcher: MailWatcher) -> None:

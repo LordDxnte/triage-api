@@ -8,8 +8,10 @@ import hashlib
 import imaplib
 import logging
 import re
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from email.message import EmailMessage
 from html.parser import HTMLParser
 
@@ -43,6 +45,7 @@ class MailLoginError(Exception):
 class RawEmail:
     uid: int
     content: bytes
+    received_at: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -102,9 +105,13 @@ class ImapMailbox:
     @staticmethod
     def _download(imap: imaplib.IMAP4, uid: int) -> RawEmail:
         # PEEK leaves the email unread.
-        _, data = imap.uid("FETCH", str(uid), f"(BODY.PEEK[]<0.{MAX_DOWNLOAD_BYTES}>)")
+        _, data = imap.uid("FETCH", str(uid), f"(INTERNALDATE BODY.PEEK[]<0.{MAX_DOWNLOAD_BYTES}>)")
         content = next((part[1] for part in data if isinstance(part, tuple)), b"")
-        return RawEmail(uid, content)
+        # When the server received it. Unlike the Date header, the sender cannot fake this.
+        details = b" ".join(part[0] if isinstance(part, tuple) else part or b"" for part in data)
+        received = imaplib.Internaldate2tuple(details)
+        received_at = datetime.fromtimestamp(time.mktime(received), UTC) if received else None
+        return RawEmail(uid, content, received_at)
 
 
 def _number(imap: imaplib.IMAP4, name: str) -> int:
@@ -236,7 +243,7 @@ class MailWatcher:
             logger.info("Skipped an email that matches MAIL_SKIP")
             return False
         async with self._session_factory() as session:
-            event, created = await events.ingest(session, payload)
+            event, created = await events.ingest(session, payload, raw.received_at)
         if created:
             await self._worker.run(event.id)
         return created

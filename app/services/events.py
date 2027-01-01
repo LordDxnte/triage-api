@@ -1,18 +1,21 @@
 import uuid
 from collections.abc import Iterable, Sequence
+from datetime import datetime
 from enum import StrEnum
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Category, Event, EventStatus, Priority
+from app.models import Category, Event, EventStatus, Priority, utcnow
 from app.schemas import EventIngest, EventUpdate, Stats
 
 
-async def ingest(session: AsyncSession, payload: EventIngest) -> tuple[Event, bool]:
+async def ingest(
+    session: AsyncSession, payload: EventIngest, created_at: datetime | None = None
+) -> tuple[Event, bool]:
     """Store the event, or return the one already stored. The flag is True when it is new."""
-    event = Event(**payload.model_dump())
+    event = Event(**payload.model_dump(), created_at=created_at or utcnow())
     session.add(event)
     try:
         # The unique constraint decides, so simultaneous duplicates are handled as well.

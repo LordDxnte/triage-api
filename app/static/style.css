@@ -1,45 +1,55 @@
 :root {
-  color-scheme: light;
-  --page: #f4f6f8;
-  --surface: #ffffff;
-  --line: #dce2e8;
-  --text: #1a2430;
-  --muted: #566473;
-  --accent: #0b6e66;
-  --accent-soft: #e5f3f1;
-  --red: #b42318;
-  --amber: #93570a;
-  --radius: 10px;
+  color-scheme: dark;
+  --page: #0d1322;
+  --surface: #17203a;
+  --line: #3a4766;
+  --text: #ece4d4;
+  --muted: #b3b4c2;
+  --accent: #f0a95b;
+  --accent-soft: #262b45;
+  --red: #ff9a8c;
+  --amber: #f3c27d;
+  /* The lettering of the game, for people who have the font installed. */
+  --ornate: "Grenze Gotisch", "Old English Text MT", "Palatino Linotype", Palatino, Georgia, serif;
+  --radius: 3px;
   font: 17px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
 }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
-body { margin: 0; background: var(--page); color: var(--text); }
+body { margin: 0; min-height: 100vh; background: var(--page); color: var(--text); }
 h1, h2, h3, p { margin: 0; }
+/* Ornate lettering is for headings only. Email text stays plain so it is easy to read. */
+h1, .group, dialog h2 { font-family: var(--ornate); font-weight: 400; letter-spacing: 0.02em; }
 a { color: var(--accent); }
 .muted { color: var(--muted); }
 
 button, input, select, textarea { font: inherit; font-size: 16px; color: inherit; }
 button, input, select, textarea {
   background: var(--surface);
-  border: 1px solid #b9c3cd;
-  border-radius: 8px;
+  border: 1px solid #55648a;
+  border-radius: var(--radius);
   padding: 7px 14px;
 }
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: default; }
-.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-.primary:hover:not(:disabled) { background: #095a53; }
-:focus-visible { outline: 3px solid #5bb5ac; outline-offset: 1px; }
+.primary { background: var(--accent); border-color: var(--accent); color: #241206; font-weight: 600; }
+.primary:hover:not(:disabled) { background: #ffc585; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
 textarea { resize: vertical; width: 100%; }
 
 .demo-banner { padding: 8px 20px; text-align: center; background: var(--accent-soft); }
 .topbar, .workspace, .problem { max-width: 1240px; margin-inline: auto; padding-inline: 24px; }
-.topbar { display: flex; align-items: center; gap: 10px; padding-block: 18px; }
-.topbar h1 { margin-right: auto; font-size: 22px; }
+.hero {
+  margin-bottom: 22px;
+  background:
+    linear-gradient(transparent 45%, var(--page)),
+    url("eclipse.webp") 63% 52% / max(100%, 1100px) auto no-repeat;
+}
+.topbar { min-height: clamp(190px, 17vw, 300px); display: flex; align-items: flex-end; gap: 10px; padding-block: 18px; }
+.topbar h1 { margin-right: auto; font-size: 42px; line-height: 1.1; text-shadow: 0 2px 12px #000; }
 .problem { margin-bottom: 14px; color: var(--red); font-weight: 600; }
 
 .workspace {
@@ -62,7 +72,7 @@ textarea { resize: vertical; width: 100%; }
   font-weight: 600;
 }
 
-.group { display: flex; gap: 8px; margin: 26px 0 8px; font-size: 17px; }
+.group { display: flex; gap: 8px; margin: 26px 0 10px; padding-bottom: 4px; font-size: 24px; border-bottom: 1px solid var(--line); }
 .group span { color: var(--muted); font-weight: 400; }
 
 .row {
@@ -118,9 +128,9 @@ textarea { resize: vertical; width: 100%; }
 .fine { margin-top: 6px; font-size: 15px; color: var(--muted); overflow-wrap: anywhere; }
 
 .callout { padding: 16px 20px; background: var(--page); border-radius: var(--radius); }
-.callout.urgent, .callout.high { background: #fdf0ee; }
+.callout.urgent, .callout.high { background: #3a1a25; }
 .callout.urgent h3, .callout.high h3 { color: var(--red); }
-.callout.medium { background: #fcf5e6; }
+.callout.medium { background: #33291f; }
 .callout.medium h3 { color: var(--amber); }
 
 .reply { margin-bottom: 12px; padding: 16px 20px; background: var(--accent-soft); border-radius: var(--radius); }
@@ -135,10 +145,10 @@ dialog {
   padding: 28px;
   color: var(--text);
   background: var(--surface);
-  border: 0;
-  border-radius: 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius);
 }
-dialog::backdrop { background: rgb(26 36 48 / 0.45); }
+dialog::backdrop { background: rgb(0 0 0 / 0.7); }
 dialog h2 { margin-bottom: 8px; font-size: 22px; }
 dialog label { display: block; margin-top: 16px; }
 dialog label input, dialog label textarea { display: block; width: 100%; margin-top: 4px; }
