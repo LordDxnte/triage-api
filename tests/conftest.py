@@ -1,3 +1,4 @@
+import os
 from collections.abc import AsyncIterator
 from pathlib import Path
 
@@ -21,17 +22,26 @@ def isolated_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-async def app(tmp_path: Path) -> AsyncIterator[FastAPI]:
+def database_url(tmp_path: Path) -> str:
+    """A temporary SQLite file, or TEST_DATABASE_URL if set. Its events table gets dropped!"""
+    sqlite_url = f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}"
+    return os.environ.get("TEST_DATABASE_URL") or sqlite_url
+
+
+@pytest.fixture
+async def app(database_url: str) -> AsyncIterator[FastAPI]:
     app = create_app(
         Settings(
             api_key=API_KEY,
             mock_llm=True,
-            database_url=f"sqlite+aiosqlite:///{(tmp_path / 'test.db').as_posix()}",
+            database_url=database_url,
         )
     )
     async with app.state.engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
     yield app
+    async with app.state.engine.begin() as connection:
+        await connection.run_sync(Base.metadata.drop_all)
     await app.state.engine.dispose()
 
 

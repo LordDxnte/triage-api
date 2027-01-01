@@ -44,9 +44,10 @@ def test_incomplete_settings_are_rejected(values: dict) -> None:
         Settings(**values)
 
 
-def test_migrations_match_models(tmp_path: Path) -> None:
+def test_migrations_match_models(database_url: str) -> None:
     config = Config(ROOT / "alembic.ini")
-    config.attributes["database_url"] = f"sqlite+aiosqlite:///{(tmp_path / 'm.db').as_posix()}"
+    settings = Settings(api_key="test-api-key", mock_llm=True, database_url=database_url)
+    config.attributes["database_url"] = settings.database_url
     command.upgrade(config, "head")
     command.check(config)
     command.downgrade(config, "base")

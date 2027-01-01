@@ -1,18 +1,49 @@
-# triage-api
+<p align="center">
+  <img src="docs/banner.svg" alt="triage-api: messages in; priorities, summaries and draft replies out" width="100%">
+</p>
 
-A small backend service that takes in events (emails, tickets, webhooks), has an LLM triage each
-one in the background, and sends a Telegram alert when something is important.
+<p align="center">
+  <a href="https://github.com/LordDxnte/triage-api/actions/workflows/ci.yml"><img src="https://github.com/LordDxnte/triage-api/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/Python-3.11+-3776AB?logo=python&logoColor=white" alt="Python 3.11+">
+  <img src="https://img.shields.io/badge/FastAPI-async-009688?logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/PostgreSQL-or_SQLite-4169E1?logo=postgresql&logoColor=white" alt="PostgreSQL or SQLite">
+  <img src="https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white" alt="Docker">
+</p>
 
-- **Idempotent ingestion:** a database constraint handles retries, even simultaneous ones.
-- **Validated AI output:** every LLM response must pass a Pydantic schema. Transient errors are
-  retried with backoff; lasting ones are stored on the event.
-- **Survives restarts:** unfinished events are found and triaged again.
-- **Runs without keys:** `MOCK_LLM=true` replaces Groq with deterministic keyword rules.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#api">API</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#deploy">Deploy</a> ·
+  <a href="#design-notes">Design notes</a>
+</p>
 
-**Stack:** Python 3.11+, FastAPI, Pydantic v2, SQLAlchemy 2.0 (async), Alembic, SQLite or
-PostgreSQL, Groq, uv.
+**triage-api** takes in emails, tickets and webhooks, and has an LLM work out what each one is, how
+urgent it is and how to answer it. Anything important goes straight to Telegram.
 
-## Architecture
+| | |
+|---|---|
+| **No duplicates** | A database constraint makes ingestion idempotent, even for simultaneous requests |
+| **AI output you can rely on** | Every response must pass a Pydantic schema; transient errors are retried with backoff |
+| **Nothing gets lost** | Events interrupted by a crash or restart are found and triaged again |
+| **Runs without keys** | `MOCK_LLM=true` replaces Groq with deterministic keyword rules |
+
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/).
+
+```bash
+cp .env.example .env
+uv sync
+uv run alembic upgrade head
+uv run uvicorn app.main:create_app --factory --reload
+```
+
+Interactive docs are at <http://localhost:8000/docs>. The example `.env` uses SQLite and the mock
+LLM. For real triage, set `MOCK_LLM=false` and `GROQ_API_KEY`.
+
+## How it works
 
 ```mermaid
 flowchart LR
@@ -43,20 +74,6 @@ stateDiagram-v2
 You can also resolve or archive an event before triage finishes. It then stays closed, and any late
 triage result is discarded.
 
-## Quick start
-
-You need [uv](https://docs.astral.sh/uv/).
-
-```bash
-cp .env.example .env
-uv sync
-uv run alembic upgrade head
-uv run uvicorn app.main:create_app --factory --reload
-```
-
-Interactive docs are at <http://localhost:8000/docs>. The example `.env` uses SQLite and the mock
-LLM. For real triage, set `MOCK_LLM=false` and `GROQ_API_KEY`.
-
 ## API
 
 Every `/v1` route needs the `X-API-Key` header.
@@ -69,6 +86,12 @@ Every `/v1` route needs the `X-API-Key` header.
 | `GET /v1/events/{id}` | One event with its triage result |
 | `PATCH /v1/events/{id}` | Set status to `resolved` or `archived`, and/or set `notes` |
 | `GET /v1/stats` | Counts by status, priority and category |
+
+<p align="center">
+  <img src="docs/api-docs.png" alt="Interactive API documentation listing every endpoint" width="760">
+</p>
+
+### Examples
 
 Ingest an event. Sending the same `source` and `external_id` again returns the stored event.
 
@@ -140,7 +163,11 @@ uv run ruff check . && uv run ruff format --check .
 uv run alembic revision --autogenerate -m "describe the change"
 ```
 
-The tests use temporary SQLite databases and make no network calls.
+The tests use temporary SQLite databases and make no calls to Groq or Telegram. To run them on
+PostgreSQL, set `TEST_DATABASE_URL` to an empty database: the tests drop its `events` table.
+
+[GitHub Actions](.github/workflows/ci.yml) runs the suite on Python 3.11 and 3.13 and on
+PostgreSQL, then builds the Docker image and triages an event in the running container.
 
 ## Docker
 
@@ -154,22 +181,19 @@ use PostgreSQL for anything you want to keep.
 
 ## Deploy
 
-Push this project to its own GitHub repository first.
-
 ### Render
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/LordDxnte/triage-api)
 
-[render.yaml](render.yaml) creates the service and a
-PostgreSQL database and generates `API_KEY`; Render asks you for `GROQ_API_KEY`. To get alerts, add
-the two Telegram variables to the service afterwards.
+[render.yaml](render.yaml) creates the service and a PostgreSQL database and generates `API_KEY`;
+Render asks you for `GROQ_API_KEY`. To get alerts, add the two Telegram variables afterwards.
 
 On the free plan, the service sleeps after 15 minutes without traffic, and the database expires 30
 days after it is created.
 
 ### Railway
 
-1. Create a project from your GitHub repository. Railway detects the Dockerfile.
+1. Create a project from your fork of this repository. Railway detects the Dockerfile.
 2. Add a PostgreSQL database to the project.
 3. On the service, set `API_KEY`, `GROQ_API_KEY` and `DATABASE_URL=${{Postgres.DATABASE_URL}}`.
 4. Set the health check path to `/health` and generate a public domain.
