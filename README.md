@@ -100,6 +100,11 @@ email as it arrives.
 2. Set `TRIAGE_PROFILE=personal`, `MAIL_ADDRESS` and `MAIL_APP_PASSWORD` in `.env`.
 3. Run `uv run alembic upgrade head`, then restart the service.
 
+Fill in **About me** on the dashboard to have email judged by what matters to you. Job posts, for
+example, are compared with your skills and experience: a realistic match is important, one that is
+out of reach is not. Moving a message to another group teaches it too: your last 10 corrections go
+along with each new message.
+
 It starts with email that arrives from then on. The inbox is opened read-only: nothing is sent,
 deleted or marked as read. The text of each email does go to Groq and is stored in your database.
 Emails containing a `MAIL_SKIP` word, such as login codes, are neither sent nor stored.
@@ -114,7 +119,10 @@ Every `/v1` route needs the `X-API-Key` header.
 | `POST /v1/events/ingest` | Store an event and queue triage: 202 if new, 200 if already known |
 | `GET /v1/events` | List events; filter by `status` (repeatable), `priority`, `category`; page with `limit`, `offset` |
 | `GET /v1/events/{id}` | One event with its triage result |
-| `PATCH /v1/events/{id}` | Set status to `resolved` or `archived`, and/or set `notes` |
+| `PATCH /v1/events/{id}` | Set status to `resolved` or `archived`, set `notes`, or correct the `priority` |
+| `POST /v1/events/close`, `/reopen` | Resolve up to 100 events at once, or undo that |
+| `POST /v1/events/retriage` | Triage open events again, except those you corrected |
+| `GET`, `PUT /v1/preferences` | Who you are and what matters to you, which the LLM takes into account |
 | `GET /v1/stats` | Counts by status, priority and category |
 
 <p align="center">

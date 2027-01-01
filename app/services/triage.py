@@ -2,6 +2,7 @@ import asyncio
 import logging
 import time
 import uuid
+from collections.abc import Iterable
 from datetime import datetime, timedelta
 
 from sqlalchemy import select, update
@@ -9,6 +10,7 @@ from sqlalchemy import select, update
 from app.db import SessionFactory
 from app.models import Event, EventStatus, Priority, utcnow
 from app.schemas import TriageResult
+from app.services import preferences
 from app.services.llm import LLMClient, LLMError, RetryableLLMError
 from app.services.telegram import TelegramNotifier
 
@@ -44,6 +46,10 @@ class TriageWorker:
     async def run(self, event_id: uuid.UUID) -> None:
         """Triage a newly queued event. Does nothing if it is no longer queued."""
         await self._run(event_id, Event.status == EventStatus.QUEUED)
+
+    async def run_all(self, event_ids: Iterable[uuid.UUID]) -> None:
+        for event_id in event_ids:
+            await self.run(event_id)
 
     async def recover_stale(self) -> int:
         """Triage events whose background task was lost, for example in a restart."""
@@ -93,9 +99,11 @@ class TriageWorker:
         if event is None:
             return
 
+        async with self._session_factory() as session:
+            guidance = await preferences.load_guidance(session)
         started = time.perf_counter()
         try:
-            result = await self._call_llm(event)
+            result = await self._call_llm(event, guidance)
         except Exception as exc:
             if isinstance(exc, RetryableLLMError) and _is_long_wait(exc):
                 # A daily limit. Failing every event until it resets would lose them all.
@@ -144,11 +152,11 @@ class TriageWorker:
             await session.commit()
             return event
 
-    async def _call_llm(self, event: Event) -> TriageResult:
+    async def _call_llm(self, event: Event, guidance: preferences.Guidance) -> TriageResult:
         attempt = 1
         while True:
             try:
-                return await self._llm.triage(event)
+                return await self._llm.triage(event, guidance)
             except RetryableLLMError as exc:
                 if attempt >= self._max_attempts or _is_long_wait(exc):
                     raise

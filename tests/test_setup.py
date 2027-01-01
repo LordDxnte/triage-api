@@ -67,7 +67,12 @@ def test_openapi_schema(app: FastAPI) -> None:
         ("GET", "/v1/events"),
         ("GET", "/v1/events/{event_id}"),
         ("PATCH", "/v1/events/{event_id}"),
+        ("POST", "/v1/events/close"),
+        ("POST", "/v1/events/reopen"),
+        ("POST", "/v1/events/retriage"),
         ("GET", "/v1/stats"),
+        ("GET", "/v1/preferences"),
+        ("PUT", "/v1/preferences"),
     }
     for (_, path), operation in operations.items():
         assert ("security" in operation) == path.startswith("/v1")

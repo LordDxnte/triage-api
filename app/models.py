@@ -42,6 +42,7 @@ class Category(StrEnum):
     BUG = "bug"
     PERSONAL = "personal"
     WORK = "work"
+    JOBS = "jobs"
     BILLS = "bills"
     DELIVERIES = "deliveries"
     NEWSLETTERS = "newsletters"
@@ -109,11 +110,22 @@ class Event(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, index=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow, onupdate=utcnow)
     triaged_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # When the user last changed the priority. Later triage learns from these events.
+    corrected_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
 
     @property
     def triage(self) -> Self | None:
         """The nested `triage` object in API responses; None until triage has succeeded."""
         return self if self.triaged_at is not None else None
+
+
+class Preferences(Base):
+    """What the user says about themselves. There is a single row."""
+
+    __tablename__ = "preferences"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    about: Mapped[str] = mapped_column(Text)
 
 
 class MailboxCursor(Base):

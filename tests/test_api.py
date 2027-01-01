@@ -5,6 +5,7 @@ import pytest
 from fastapi import FastAPI
 from httpx import AsyncClient
 
+from app.models import Event
 from tests.conftest import make_payload
 
 SAMPLES = {
@@ -215,6 +216,52 @@ async def test_update_status_keeps_triage(client: AsyncClient, status: str) -> N
     assert after["updated_at"] > before["updated_at"]
 
 
+async def test_close_and_reopen_many(client: AsyncClient) -> None:
+    ids = [(await ingest(client, external_id=name))["id"] for name in ("a", "b")]
+    closed = await client.post("/v1/events/close", json={"ids": ids[:1]})
+    assert closed.json() == {"ids": ids[:1]}
+    # Only what this call closed comes back, so undoing it cannot reopen anything else.
+    closed = await client.post("/v1/events/close", json={"ids": ids})
+    assert closed.json() == {"ids": ids[1:]}
+
+    reopened = await client.post("/v1/events/reopen", json={"ids": ids})
+    assert sorted(reopened.json()["ids"]) == sorted(ids)
+    page = (await client.get("/v1/events", params={"status": "triaged"})).json()
+    assert page["total"] == 2
+    assert (await client.post("/v1/events/close", json={"ids": []})).status_code == 422
+
+
+async def test_corrected_events_are_not_retriaged(client: AsyncClient) -> None:
+    events = [await ingest(client, external_id=name) for name in ("a", "b")]
+    ids = [event["id"] for event in events]
+    corrected = (await client.patch(f"/v1/events/{ids[0]}", json={"priority": "urgent"})).json()
+    assert corrected["triage"]["priority"] == "urgent"
+    assert corrected["corrected_at"]
+
+    response = await client.post("/v1/events/retriage", json={"ids": ids})
+    assert response.json() == {"ids": ids[1:]}
+    after = [(await client.get(f"/v1/events/{id}")).json() for id in ids]
+    assert after[0]["triage"]["priority"] == "urgent"
+    assert after[1]["status"] == "triaged"
+
+
+async def test_untriaged_event_cannot_be_corrected(app: FastAPI, client: AsyncClient) -> None:
+    async with app.state.session_factory() as session:
+        event = Event(**make_payload())
+        session.add(event)
+        await session.commit()
+    response = await client.patch(f"/v1/events/{event.id}", json={"priority": "low"})
+    assert response.status_code == 409
+
+
+async def test_preferences(client: AsyncClient) -> None:
+    assert (await client.get("/v1/preferences")).json() == {"about": ""}
+    for about in ("Junior developer", "Senior developer"):
+        saved = await client.put("/v1/preferences", json={"about": f" {about} "})
+        assert saved.json() == {"about": about}
+    assert (await client.get("/v1/preferences")).json() == {"about": "Senior developer"}
+
+
 async def test_update_notes(client: AsyncClient) -> None:
     path = f"/v1/events/{(await ingest(client))['id']}"
     updated = (await client.patch(path, json={"notes": "Called back"})).json()
@@ -223,7 +270,7 @@ async def test_update_notes(client: AsyncClient) -> None:
 
 
 @pytest.mark.parametrize(
-    "body", [{}, {"status": "queued"}, {"status": None}, {"priority": "low"}, {"notes": "a\x00"}]
+    "body", [{}, {"status": "queued"}, {"status": None}, {"priority": None}, {"notes": "a\x00"}]
 )
 async def test_update_validates_input(client: AsyncClient, body: dict) -> None:
     path = f"/v1/events/{(await ingest(client))['id']}"

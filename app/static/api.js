@@ -38,6 +38,11 @@ export function createApi(getKey) {
     getEvent: (id) => request(`v1/events/${id}`),
     getStats: () => request("v1/stats"),
     updateEvent: (id, changes) => request(`v1/events/${id}`, { method: "PATCH", body: changes }),
+    closeEvents: (ids) => request("v1/events/close", { method: "POST", body: { ids } }),
+    reopenEvents: (ids) => request("v1/events/reopen", { method: "POST", body: { ids } }),
+    retriageEvents: (ids) => request("v1/events/retriage", { method: "POST", body: { ids } }),
+    getPreferences: () => request("v1/preferences"),
+    setPreferences: (body) => request("v1/preferences", { method: "PUT", body }),
     ingest: (event) => request("v1/events/ingest", { method: "POST", body: event }),
   };
 }

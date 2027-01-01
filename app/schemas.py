@@ -57,14 +57,35 @@ class EventUpdate(BaseModel):
         Annotated[Text, Field(max_length=10_000)] | None,
         Field(description="Replaces the current notes; null clears them"),
     ] = None
+    priority: Annotated[
+        Priority | None, Field(description="Corrects the LLM, which learns from it")
+    ] = None
 
     @model_validator(mode="after")
     def check_something_changes(self) -> Self:
         if not self.model_fields_set:
-            raise ValueError("provide status, notes, or both")
+            raise ValueError("provide status, notes or priority")
         if "status" in self.model_fields_set and self.status is None:
             raise ValueError("status cannot be null")
+        if "priority" in self.model_fields_set and self.priority is None:
+            raise ValueError("priority cannot be null")
         return self
+
+
+class EventIds(BaseModel):
+    ids: Annotated[list[uuid.UUID], Field(min_length=1, max_length=100)]
+
+
+class ChangedEvents(BaseModel):
+    ids: list[uuid.UUID]
+
+
+class PreferencesBody(BaseModel):
+    about: Annotated[
+        Text,
+        StringConstraints(strip_whitespace=True),
+        Field(max_length=2_000, description="Who the user is and what matters to them"),
+    ]
 
 
 class TriageResult(BaseModel):
@@ -113,6 +134,7 @@ class EventDetail(BaseModel):
     notes: str | None
     error_message: str | None
     triage: TriageOut | None
+    corrected_at: datetime | None = Field(description="When the user last changed the priority")
     created_at: datetime
     updated_at: datetime
 

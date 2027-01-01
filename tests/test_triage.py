@@ -8,8 +8,10 @@ import pytest
 from fastapi import FastAPI
 
 from app.models import Event, EventStatus, Priority, utcnow
-from app.schemas import TriageResult
-from app.services.llm import GroqClient, LLMError, RetryableLLMError
+from app.schemas import EventUpdate, TriageResult
+from app.services import events, preferences
+from app.services.llm import NO_GUIDANCE, GroqClient, LLMError, RetryableLLMError
+from app.services.preferences import Guidance
 from app.services.profiles import PERSONAL, SUPPORT, Profile
 from app.services.telegram import TelegramNotifier
 from app.services.triage import TriageWorker
@@ -30,9 +32,11 @@ class FakeLLM:
     def __init__(self, *outcomes: TriageResult | Exception) -> None:
         self.outcomes = list(outcomes)
         self.calls = 0
+        self.guidance = NO_GUIDANCE
 
-    async def triage(self, event: Event) -> TriageResult:
+    async def triage(self, event: Event, guidance: Guidance = NO_GUIDANCE) -> TriageResult:
         self.calls += 1
+        self.guidance = guidance
         outcome = self.outcomes.pop(0)
         if isinstance(outcome, Exception):
             raise outcome
@@ -117,6 +121,22 @@ async def test_failure_is_stored(
     assert harness.notifier.alerts == []
 
 
+async def test_triage_learns_from_the_user(harness: Harness) -> None:
+    llm = FakeLLM(RESULT, RESULT)
+    worker = harness.worker(llm)
+    first = await harness.add()
+    await worker.run(first)
+    assert llm.guidance == NO_GUIDANCE
+    async with harness.sessions() as session:
+        await preferences.set_about(session, "Junior developer")
+        event = await session.get(Event, first)
+        await events.apply_update(session, event, EventUpdate(priority="low"))
+
+    await worker.run(await harness.add())
+    assert llm.guidance.about == "Junior developer"
+    assert [c["correct_priority"] for c in llm.guidance.corrections] == ["low"]
+
+
 async def test_daily_limit_pauses_triage_without_losing_events(harness: Harness) -> None:
     llm = FakeLLM(RetryableLLMError("daily limit", retry_after=900), RESULT)
     worker = harness.worker(llm)
@@ -146,9 +166,9 @@ async def test_late_result_does_not_reopen_a_resolved_event(harness: Harness) ->
     event_id = await harness.add()
 
     class SlowLLM(FakeLLM):
-        async def triage(self, event: Event) -> TriageResult:
+        async def triage(self, event: Event, guidance: Guidance = NO_GUIDANCE) -> TriageResult:
             await harness.set_status(event_id, EventStatus.RESOLVED)
-            return await super().triage(event)
+            return await super().triage(event, guidance)
 
     await harness.worker(SlowLLM(RESULT)).run(event_id)
     event = await harness.get(event_id)
@@ -261,6 +281,18 @@ async def test_profile_limits_the_categories() -> None:
         await client.triage(Event(**make_payload()))
     prompt = requests[0]["messages"][0]["content"]
     assert '"newsletters"' in prompt and '"billing"' not in prompt
+
+
+async def test_guidance_reaches_the_llm() -> None:
+    requests: list[dict] = []
+    correction = {"sender": "jobs@example.com", "correct_priority": "low"}
+    guidance = Guidance(about="Junior Python developer", corrections=(correction,))
+    client = groq_client(completion(RESULT.model_dump_json()), requests)
+    await client.triage(Event(**make_payload()), guidance)
+    system, user = (message["content"] for message in requests[0]["messages"])
+    assert "Junior Python developer" in system
+    assert "jobs@example.com" not in system  # email content stays in the untrusted part
+    assert json.loads(user)["past_corrections"] == [correction]
 
 
 # Telegram

@@ -12,12 +12,19 @@ const VIEWS = {
   done: ["resolved", "archived"],
 };
 const GROUPS = [
-  ["Needs attention", (event) => ["urgent", "high"].includes(event.priority)],
+  ["Important", (event) => ["urgent", "high"].includes(event.priority)],
   ["Waiting to be sorted", (event) => IN_PROGRESS.includes(event.status)],
   ["Could not be sorted", (event) => event.status === "failed"],
   ["When you have time", (event) => event.priority === "medium"],
-  ["No rush", () => true],
+  ["Not important", () => true],
 ];
+// Where the user can move an event, and the priority that stands for it.
+const MOVES = [
+  ["Important", "high", ["urgent", "high"]],
+  ["When you have time", "medium", ["medium"]],
+  ["Not important", "low", ["low"]],
+];
+const UNDO_MS = 10_000;
 const NO_REPLY = "No reply needed.";
 
 const PRESETS = {
@@ -62,6 +69,7 @@ let api;
 let timer;
 let latestRefresh = 0;
 let composeId;
+let undoTimer;
 
 // Helpers
 
@@ -162,6 +170,7 @@ function handleRejectedKey(error) {
   Object.assign(state, { page: null, stats: null, selectedId: null, selected: null });
   render();
   $("compose-dialog").close();
+  $("about-dialog").close();
   askForKey("That key was not accepted.");
   return true;
 }
@@ -197,6 +206,55 @@ async function saveChanges(changes) {
   } catch (error) {
     if (!handleRejectedKey(error)) showProblem(error.message);
   }
+}
+
+/** The event to open once those with these ids have left the list. */
+function nextAfter(ids) {
+  const visible = [...document.querySelectorAll("#list .row")].map((row) => row.dataset.focus);
+  const rest = visible.slice(visible.indexOf(state.selectedId)).filter((id) => !ids.includes(id));
+  return rest[0] ?? visible.findLast((id) => !ids.includes(id)) ?? null;
+}
+
+async function closeEvents(ids) {
+  try {
+    const closed = (await api.closeEvents(ids)).ids;
+    if (ids.includes(state.selectedId)) {
+      state.selectedId = isNarrow() ? null : nextAfter(ids);
+      state.selected = null;
+      $("detail").scrollTop = 0;
+    }
+    if (closed.length) offerUndo(closed);
+    await refresh();
+  } catch (error) {
+    if (!handleRejectedKey(error)) showProblem(error.message);
+  }
+}
+
+async function reopenEvents(ids) {
+  hideUndo();
+  try {
+    await api.reopenEvents(ids);
+    if (state.view === "done" && ids.includes(state.selectedId)) {
+      Object.assign(state, { selectedId: null, selected: null });
+    }
+    await refresh();
+  } catch (error) {
+    if (!handleRejectedKey(error)) showProblem(error.message);
+  }
+}
+
+function offerUndo(ids) {
+  clearTimeout(undoTimer);
+  const text = ids.length === 1 ? "Marked as done" : `${ids.length} marked as done`;
+  const undo = el("button", { type: "button", onclick: () => reopenEvents(ids) }, "Undo");
+  $("undo").replaceChildren(el("span", {}, text), undo);
+  $("undo").hidden = false;
+  undoTimer = setTimeout(hideUndo, UNDO_MS);
+}
+
+function hideUndo() {
+  clearTimeout(undoTimer);
+  $("undo").hidden = true;
 }
 
 // Rendering
@@ -239,7 +297,7 @@ function renderList() {
       const members = [...remaining].filter(belongs);
       members.forEach((item) => remaining.delete(item));
       if (!members.length) return [];
-      return [el("h2", { class: "group" }, title, el("span", {}, members.length)), ...members.map(row)];
+      return [groupHeading(title, members), ...members.map(row)];
     });
   });
 
@@ -253,7 +311,45 @@ function renderList() {
 
 const hint = (text) => el("p", { class: "empty" }, text);
 
+function groupHeading(title, members) {
+  const clear = el(
+    "button",
+    {
+      type: "button",
+      "aria-label": `Mark all as done: ${title}`,
+      onclick: () => {
+        clear.disabled = true;
+        closeEvents(members.map((item) => item.id)).then(() => (clear.disabled = false));
+      },
+    },
+    "All done",
+  );
+  return el(
+    "div",
+    { class: "group" },
+    el("h2", {}, title, " ", el("span", {}, members.length)),
+    clear,
+  );
+}
+
 function row(item) {
+  const isDone = VIEWS.done.includes(item.status);
+  const label = isDone ? "Move back to inbox" : "Mark as done";
+  const toggle = el(
+    "button",
+    {
+      type: "button",
+      class: "toggle",
+      title: label,
+      "aria-label": `${label}: ${item.subject || "(no subject)"}`,
+      onclick: () => (isDone ? reopenEvents : closeEvents)([item.id]),
+    },
+    isDone ? "\u21a9" : "\u2713",
+  );
+  return el("div", { class: "item" }, openButton(item), toggle);
+}
+
+function openButton(item) {
   return el(
     "button",
     {
@@ -296,21 +392,22 @@ function detail(event) {
     "button",
     {
       type: "button",
-      class: "primary",
+      class: done ? "" : "primary",
       "data-focus": "done",
       onclick: () => {
         close.disabled = true;
-        saveChanges({ status: "resolved" }).then(() => (close.disabled = false));
+        (done ? reopenEvents : closeEvents)([event.id]).then(() => (close.disabled = false));
       },
     },
-    "Mark as done",
+    done ? "Move back to inbox" : "Mark as done",
   );
 
   return [
     el("h2", {}, event.subject || "(no subject)"),
     el("p", { class: "muted" }, event.sender, el("br"), received),
     summaryBox(event),
-    el("p", { class: "done" }, done ? "Marked as done" : close),
+    el("p", { class: "done" }, close),
+    triage && moveBox(event),
     triage && triage.suggested_reply !== NO_REPLY && replyBox(triage.suggested_reply),
     el(
       "section",
@@ -344,6 +441,31 @@ function summaryBox({ status, triage, error_message }) {
   }
   const waiting = IN_PROGRESS.includes(status) ? "Waiting to be sorted" : "Closed before it was sorted";
   return el("section", { class: "callout" }, el("h3", {}, waiting));
+}
+
+function moveBox({ triage, corrected_at }) {
+  const buttons = MOVES.map(([label, priority, covers]) =>
+    el(
+      "button",
+      {
+        type: "button",
+        "data-focus": `move-${priority}`,
+        "aria-pressed": String(covers.includes(triage.priority)),
+        onclick: () => covers.includes(triage.priority) || saveChanges({ priority }),
+      },
+      label,
+    ),
+  );
+  const note = corrected_at
+    ? "You moved this one. Similar messages will be sorted the same way."
+    : "Move it, and similar messages will be sorted that way too.";
+  return el(
+    "section",
+    { class: "move" },
+    el("h3", {}, "In the wrong group?"),
+    el("div", { class: "choices" }, ...buttons),
+    el("p", { class: "fine" }, note),
+  );
 }
 
 function replyBox(reply) {
@@ -411,6 +533,35 @@ function askForKey(problem = "") {
   if (!$("key-dialog").open) $("key-dialog").showModal();
 }
 
+async function openAbout() {
+  $("about-error").textContent = "";
+  try {
+    $("about-input").value = (await api.getPreferences()).about;
+    $("about-dialog").showModal();
+  } catch (error) {
+    if (!handleRejectedKey(error)) showProblem(error.message);
+  }
+}
+
+async function saveAbout(submit) {
+  submit.preventDefault();
+  $("about-save").disabled = true;
+  try {
+    await api.setPreferences({ about: $("about-input").value });
+    if ($("about-resort").checked) {
+      const page = await api.listEvents({ status: ["triaged", "failed"], limit: 100, offset: 0 });
+      const ids = page.items.map((item) => item.id);
+      if (ids.length) await api.retriageEvents(ids);
+    }
+    $("about-dialog").close();
+    await refresh();
+  } catch (error) {
+    if (!handleRejectedKey(error)) $("about-error").textContent = error.message;
+  } finally {
+    $("about-save").disabled = false;
+  }
+}
+
 function openCompose() {
   // Chosen once per dialog, so sending again after a lost response cannot create a duplicate.
   composeId = `test-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -463,6 +614,10 @@ function connectControls() {
     });
   }
 
+  $("open-about").addEventListener("click", openAbout);
+  $("about-cancel").addEventListener("click", () => $("about-dialog").close());
+  $("about-form").addEventListener("submit", saveAbout);
+
   $("open-key").addEventListener("click", () => askForKey());
   $("key-form").addEventListener("submit", (submit) => {
     submit.preventDefault();
@@ -484,6 +639,7 @@ async function start() {
   if (isDemo) {
     $("demo-banner").hidden = false;
     $("open-key").hidden = true;
+    $("open-about").hidden = true;
     api = await createDemoApi();
     // Open an event straight away where there is room for it; phones start with the list.
     if (!isNarrow()) state.selectedId = "demo-0";

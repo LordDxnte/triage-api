@@ -3,6 +3,7 @@
 import { ApiError } from "./api.js";
 
 const TRIAGE_DELAY_MS = 1500;
+const CLOSED = ["resolved", "archived"];
 
 // The same rules as the support profile in app/services/profiles.py. First match wins.
 const RULES = [
@@ -88,9 +89,27 @@ export async function createDemoApi() {
         ),
       };
     },
-    async updateEvent(id, changes) {
-      change(find(id), changes);
-      return structuredClone(find(id));
+    async updateEvent(id, { priority, ...changes }) {
+      const event = find(id);
+      if (priority) {
+        changes.triage = { ...event.triage, priority };
+        changes.corrected_at = new Date().toISOString();
+      }
+      change(event, changes);
+      return structuredClone(event);
+    },
+    async closeEvents(ids) {
+      const open = ids.filter((id) => !CLOSED.includes(find(id).status));
+      for (const id of open) change(find(id), { status: "resolved" });
+      return { ids: open };
+    },
+    async reopenEvents(ids) {
+      const closed = ids.filter((id) => CLOSED.includes(find(id).status));
+      for (const event of closed.map(find)) {
+        change(event, { status: event.triage ? "triaged" : "queued", error_message: null });
+        if (!event.triage) setTimeout(() => triage(event), TRIAGE_DELAY_MS);
+      }
+      return { ids: closed };
     },
     async ingest(payload) {
       const now = new Date().toISOString();

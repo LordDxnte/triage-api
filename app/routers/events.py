@@ -7,8 +7,10 @@ from fastapi import status as http_status
 from app.db import SessionDep
 from app.models import Category, Event, EventStatus, Priority
 from app.schemas import (
+    ChangedEvents,
     ErrorResponse,
     EventDetail,
+    EventIds,
     EventIngest,
     EventPage,
     EventSummary,
@@ -55,6 +57,35 @@ async def ingest_event(
     return EventDetail.model_validate(event)
 
 
+@router.post("/close")
+async def close_events(body: EventIds, session: SessionDep) -> ChangedEvents:
+    """Resolve several events at once. Returns the ones that were still open."""
+    return ChangedEvents(ids=await service.close(session, body.ids))
+
+
+@router.post("/reopen")
+async def reopen_events(
+    body: EventIds, request: Request, background_tasks: BackgroundTasks, session: SessionDep
+) -> ChangedEvents:
+    """Undo closing events. Returns the ones that were closed."""
+    ids = await service.reopen(session, body.ids)
+    background_tasks.add_task(request.app.state.worker.run_all, ids)
+    return ChangedEvents(ids=ids)
+
+
+@router.post("/retriage", status_code=http_status.HTTP_202_ACCEPTED)
+async def retriage_events(
+    body: EventIds, request: Request, background_tasks: BackgroundTasks, session: SessionDep
+) -> ChangedEvents:
+    """Triage open events again, for example after changing the preferences.
+
+    Events whose priority the user has corrected are left alone.
+    """
+    ids = await service.requeue(session, body.ids)
+    background_tasks.add_task(request.app.state.worker.run_all, ids)
+    return ChangedEvents(ids=ids)
+
+
 @router.get("")
 async def list_events(
     session: SessionDep,
@@ -83,7 +114,12 @@ async def get_event(event: EventDep) -> EventDetail:
     return EventDetail.model_validate(event)
 
 
-@router.patch("/{event_id}", responses=NOT_FOUND)
+@router.patch(
+    "/{event_id}",
+    responses=NOT_FOUND | {409: {"model": ErrorResponse, "description": "Not triaged yet"}},
+)
 async def update_event(event: EventDep, changes: EventUpdate, session: SessionDep) -> EventDetail:
-    """Resolve or archive an event, and/or set its notes."""
+    """Resolve or archive an event, set its notes, or correct its priority."""
+    if changes.priority is not None and event.triage is None:
+        raise HTTPException(http_status.HTTP_409_CONFLICT, "Event has not been triaged yet")
     return EventDetail.model_validate(await service.apply_update(session, event, changes))

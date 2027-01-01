@@ -3,12 +3,24 @@ from collections.abc import Iterable, Sequence
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Category, Event, EventStatus, Priority, utcnow
 from app.schemas import EventIngest, EventUpdate, Stats
+
+CLOSED = (EventStatus.RESOLVED, EventStatus.ARCHIVED)
+TRIAGE_FIELDS = (
+    "priority",
+    "category",
+    "summary",
+    "suggested_reply",
+    "confidence",
+    "latency_ms",
+    "triaged_at",
+    "error_message",
+)
 
 
 async def ingest(
@@ -68,12 +80,55 @@ async def list_page(
 
 
 async def apply_update(session: AsyncSession, event: Event, changes: EventUpdate) -> Event:
+    if changes.priority is not None:
+        event.corrected_at = utcnow()
     for field, value in changes.model_dump(exclude_unset=True).items():
         setattr(event, field, value)
     await session.commit()
     # Triage may have finished in between; return what is really stored.
     await session.refresh(event)
     return event
+
+
+async def close(session: AsyncSession, ids: Sequence[uuid.UUID]) -> list[uuid.UUID]:
+    """Resolve the events that are still open, and say which those were."""
+    return await _change(session, ids, Event.status.not_in(CLOSED), status=EventStatus.RESOLVED)
+
+
+async def reopen(session: AsyncSession, ids: Sequence[uuid.UUID]) -> list[uuid.UUID]:
+    """Undo `close`. Events that were never triaged go back in the queue."""
+    closed = Event.status.in_(CLOSED)
+    triaged = Event.triaged_at.is_not(None)
+    return [
+        *await _change(session, ids, closed & triaged, status=EventStatus.TRIAGED),
+        *await _change(session, ids, closed, status=EventStatus.QUEUED, error_message=None),
+    ]
+
+
+async def requeue(session: AsyncSession, ids: Sequence[uuid.UUID]) -> list[uuid.UUID]:
+    """Queue open events to be triaged again, except those the user has corrected."""
+    return await _change(
+        session,
+        ids,
+        Event.status.in_((EventStatus.TRIAGED, EventStatus.FAILED)) & Event.corrected_at.is_(None),
+        status=EventStatus.QUEUED,
+        **dict.fromkeys(TRIAGE_FIELDS),
+    )
+
+
+async def _change(
+    session: AsyncSession, ids: Sequence[uuid.UUID], condition, **values
+) -> list[uuid.UUID]:
+    changed = await session.scalars(
+        update(Event)
+        .where(Event.id.in_(ids), condition)
+        .values(**values)
+        .returning(Event.id)
+        .execution_options(synchronize_session=False)
+    )
+    changed_ids = list(changed)
+    await session.commit()
+    return changed_ids
 
 
 async def get_stats(session: AsyncSession, categories: Iterable[Category]) -> Stats:

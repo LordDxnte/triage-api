@@ -20,6 +20,7 @@
       <div class="topbar">
         <h1>triage-api</h1>
         <button id="open-compose" type="button">Try a message</button>
+        <button id="open-about" type="button">About me</button>
         <button id="open-key" type="button">API key</button>
       </div>
     </header>
@@ -53,6 +54,23 @@
         <p id="key-error" class="form-error" role="alert"></p>
         <label>API key <input id="key-input" type="password" autocomplete="off" required></label>
         <div class="actions"><button class="primary" type="submit">Continue</button></div>
+      </form>
+    </dialog>
+
+    <div id="undo" class="undo" role="status" hidden></div>
+
+    <dialog id="about-dialog" aria-labelledby="about-title">
+      <form id="about-form">
+        <h2 id="about-title">About me</h2>
+        <p class="muted">The AI reads this to decide what matters to you, such as which jobs are a real match. Say what you can do, how much experience you have, and what you are looking for.</p>
+        <label>About me <textarea id="about-input" rows="9" maxlength="2000" placeholder="Example: Junior Python developer, 1 year of freelance work. Looking for remote junior or internship roles. Senior roles are out of reach."></textarea></label>
+        <p class="fine">It is sent to your AI provider with every message, so leave out anything private.</p>
+        <label class="check"><input id="about-resort" type="checkbox" checked> Sort my open messages again</label>
+        <p id="about-error" class="form-error" role="alert"></p>
+        <div class="actions">
+          <button id="about-cancel" type="button">Cancel</button>
+          <button id="about-save" class="primary" type="submit">Save</button>
+        </div>
       </form>
     </dialog>
 
