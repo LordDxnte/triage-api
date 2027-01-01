@@ -117,6 +117,20 @@ async def test_failure_is_stored(
     assert harness.notifier.alerts == []
 
 
+async def test_daily_limit_pauses_triage_without_losing_events(harness: Harness) -> None:
+    llm = FakeLLM(RetryableLLMError("daily limit", retry_after=900), RESULT)
+    worker = harness.worker(llm)
+    first, second = await harness.add(), await harness.add()
+    await worker.run(first)
+    await worker.run(second)
+    assert llm.calls == 1
+    assert [(await harness.get(id)).status for id in (first, second)] == [EventStatus.QUEUED] * 2
+
+    worker._paused_until = 0.0
+    await worker.run(first)
+    assert (await harness.get(first)).status is EventStatus.TRIAGED
+
+
 @pytest.mark.parametrize(
     ("priority", "alerts"), [("low", 0), ("medium", 0), ("high", 1), ("urgent", 1)]
 )

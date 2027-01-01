@@ -13,7 +13,7 @@ const VIEWS = {
 };
 const GROUPS = [
   ["Needs attention", (event) => ["urgent", "high"].includes(event.priority)],
-  ["Being sorted", (event) => IN_PROGRESS.includes(event.status)],
+  ["Waiting to be sorted", (event) => IN_PROGRESS.includes(event.status)],
   ["Could not be sorted", (event) => event.status === "failed"],
   ["When you have time", (event) => event.priority === "medium"],
   ["No rush", () => true],
@@ -342,7 +342,7 @@ function summaryBox({ status, triage, error_message }) {
       el("p", { class: "fine" }, error_message),
     );
   }
-  const waiting = IN_PROGRESS.includes(status) ? "Sorting…" : "Closed before it was sorted";
+  const waiting = IN_PROGRESS.includes(status) ? "Waiting to be sorted" : "Closed before it was sorted";
   return el("section", { class: "callout" }, el("h3", {}, waiting));
 }
 

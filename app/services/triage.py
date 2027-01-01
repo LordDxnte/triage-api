@@ -16,7 +16,8 @@ logger = logging.getLogger(__name__)
 
 ALERT_PRIORITIES = {Priority.HIGH, Priority.URGENT}
 UNFINISHED = (EventStatus.QUEUED, EventStatus.PROCESSING)
-MAX_BACKOFF_SECONDS = 45.0  # rate limits on the free Groq tier reset within a minute
+MAX_BACKOFF_SECONDS = 45.0  # per-minute rate limits reset within this time
+MAX_PAUSE_SECONDS = 3600.0
 MAX_ERROR_LENGTH = 1_000
 RECOVERY_BATCH_SIZE = 50
 
@@ -38,6 +39,7 @@ class TriageWorker:
         self._max_attempts = max_attempts
         self._backoff_seconds = backoff_seconds
         self._stale_after = timedelta(seconds=stale_after_seconds)
+        self._paused_until = 0.0  # on the time.monotonic() clock
 
     async def run(self, event_id: uuid.UUID) -> None:
         """Triage a newly queued event. Does nothing if it is no longer queued."""
@@ -45,6 +47,8 @@ class TriageWorker:
 
     async def recover_stale(self) -> int:
         """Triage events whose background task was lost, for example in a restart."""
+        if self._is_paused():
+            return 0
         is_stale = self._is_stale(utcnow() - self._stale_after)
         async with self._session_factory() as session:
             event_ids = (
@@ -72,7 +76,12 @@ class TriageWorker:
     def _is_stale(cutoff: datetime):
         return Event.status.in_(UNFINISHED) & (Event.updated_at < cutoff)
 
+    def _is_paused(self) -> bool:
+        return time.monotonic() < self._paused_until
+
     async def _run(self, event_id: uuid.UUID, claimable) -> None:
+        if self._is_paused():
+            return  # the event stays queued, and recovery picks it up later
         try:
             await self._claim_and_triage(event_id, claimable)
         except Exception:
@@ -88,6 +97,13 @@ class TriageWorker:
         try:
             result = await self._call_llm(event)
         except Exception as exc:
+            if isinstance(exc, RetryableLLMError) and _is_long_wait(exc):
+                # A daily limit. Failing every event until it resets would lose them all.
+                pause = min(exc.retry_after, MAX_PAUSE_SECONDS)
+                self._paused_until = time.monotonic() + pause
+                logger.warning("The LLM asked for a break; pausing triage for %.0fs", pause)
+                await self._finish(event_id, status=EventStatus.QUEUED)
+                return
             if not isinstance(exc, LLMError):
                 logger.exception("Unexpected error while triaging event %s", event_id)
             message = f"{type(exc).__name__}: {exc}"[:MAX_ERROR_LENGTH]
@@ -134,7 +150,7 @@ class TriageWorker:
             try:
                 return await self._llm.triage(event)
             except RetryableLLMError as exc:
-                if attempt >= self._max_attempts:
+                if attempt >= self._max_attempts or _is_long_wait(exc):
                     raise
                 delay = exc.retry_after
                 if delay is None:
@@ -142,3 +158,7 @@ class TriageWorker:
                 logger.info("Attempt %s for event %s failed: %s", attempt, event.id, exc)
                 await asyncio.sleep(min(delay, MAX_BACKOFF_SECONDS))
                 attempt += 1
+
+
+def _is_long_wait(exc: RetryableLLMError) -> bool:
+    return exc.retry_after is not None and exc.retry_after > MAX_BACKOFF_SECONDS
