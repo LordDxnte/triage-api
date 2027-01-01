@@ -1,3 +1,10 @@
+@font-face {
+  font-family: "Grenze Gotisch";
+  src: url("fonts/grenze-gotisch.woff2") format("woff2");
+  font-weight: 500 600;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   --page: #0d1322;
@@ -9,8 +16,7 @@
   --accent-soft: #262b45;
   --red: #ff9a8c;
   --amber: #f3c27d;
-  /* The lettering of the game, for people who have the font installed. */
-  --ornate: "Grenze Gotisch", "Old English Text MT", "Palatino Linotype", Palatino, Georgia, serif;
+  --ornate: "Grenze Gotisch", "Palatino Linotype", Palatino, Georgia, serif;
   --radius: 3px;
   font: 17px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
 }
@@ -21,7 +27,7 @@
 body { margin: 0; min-height: 100vh; background: var(--page); color: var(--text); }
 h1, h2, h3, p { margin: 0; }
 /* Ornate lettering is for headings only. Email text stays plain so it is easy to read. */
-h1, .group, dialog h2 { font-family: var(--ornate); font-weight: 400; letter-spacing: 0.02em; }
+h1, .group, dialog h2 { font-family: var(--ornate); font-weight: 600; }
 a { color: var(--accent); }
 .muted { color: var(--muted); }
 
@@ -49,7 +55,7 @@ textarea { resize: vertical; width: 100%; }
     url("eclipse.webp") 63% 52% / max(100%, 1100px) auto no-repeat;
 }
 .topbar { min-height: clamp(190px, 17vw, 300px); display: flex; align-items: flex-end; gap: 10px; padding-block: 18px; }
-.topbar h1 { margin-right: auto; font-size: 42px; line-height: 1.1; text-shadow: 0 2px 12px #000; }
+.topbar h1 { margin-right: auto; font-size: 48px; line-height: 1.1; text-shadow: 0 2px 12px #000; }
 .problem { margin-bottom: 14px; color: var(--red); font-weight: 600; }
 
 .workspace {
@@ -72,7 +78,7 @@ textarea { resize: vertical; width: 100%; }
   font-weight: 600;
 }
 
-.group { display: flex; gap: 8px; margin: 26px 0 10px; padding-bottom: 4px; font-size: 24px; border-bottom: 1px solid var(--line); }
+.group { display: flex; gap: 8px; margin: 26px 0 10px; padding-bottom: 4px; font-size: 28px; border-bottom: 1px solid var(--line); }
 .group span { color: var(--muted); font-weight: 400; }
 
 .row {
