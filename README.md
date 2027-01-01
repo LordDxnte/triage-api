@@ -158,9 +158,9 @@ Push this project to its own GitHub repository first.
 
 ### Render
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/YOUR_USERNAME/triage-api)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/LordDxnte/triage-api)
 
-Replace `YOUR_USERNAME` in the link above. [render.yaml](render.yaml) creates the service and a
+[render.yaml](render.yaml) creates the service and a
 PostgreSQL database and generates `API_KEY`; Render asks you for `GROQ_API_KEY`. To get alerts, add
 the two Telegram variables to the service afterwards.
 
